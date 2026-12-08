@@ -844,6 +844,11 @@
       });
     }
 
+    function resetMissCounts() {
+      state.leftMissCount = 0;
+      state.rightMissCount = 0;
+    }
+
     function render() {
       document.getElementById("leftName").value = state.leftName;
       document.getElementById("rightName").value = state.rightName;
@@ -911,8 +916,11 @@
 
     function addScore(side, amount) {
       if (pendingAdvance) return;
-      if (side === "left") state.leftScore = Math.max(0, state.leftScore + amount);
-      else state.rightScore = Math.max(0, state.rightScore + amount);
+      const scoreKey = side === "left" ? "leftScore" : "rightScore";
+      const previousScore = Number(state[scoreKey]) || 0;
+      state[scoreKey] = Math.max(0, previousScore + amount);
+
+      if (state[scoreKey] !== previousScore) resetMissCounts();
 
       const winnerSide = getWinnerSide();
       if (winnerSide === "left") state.result = "left_win";
@@ -977,8 +985,7 @@
     });
 
     document.getElementById("tieBtn").addEventListener("click", () => {
-      state.leftMissCount = 0;
-      state.rightMissCount = 0;
+      resetMissCounts();
       render();
       save();
     });
@@ -990,6 +997,7 @@
       state.leftScore = 0;
       state.rightScore = 0;
       state.result = "";
+      resetMissCounts();
       render();
       save();
     });
