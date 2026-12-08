@@ -298,6 +298,36 @@
       opacity: .95;
     }
 
+    .versus-control {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .swap-sides {
+      width: 40px;
+      height: 34px;
+      padding: 0;
+      border: 1px solid #41536c;
+      border-radius: 8px;
+      background: #101823;
+      color: #dce7f8;
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .swap-sides:hover,
+    .swap-sides:focus-visible {
+      border-color: var(--line);
+      color: var(--line);
+      outline: none;
+    }
+
     .result {
       margin-top: 8px;
       display: grid;
@@ -423,6 +453,7 @@
       .versus { font-size: clamp(42px, 5vw, 60px); }
       .score-title { font-size: 20px; }
       .score-adjust button { min-width: 28px; padding: 3px 5px; font-size: 12px; }
+      .swap-sides { width: 36px; height: 32px; font-size: 19px; }
 
       .score-item { min-height: 82px; padding: 8px 10px; }
       .score-item.x { min-height: 105px; }
@@ -462,6 +493,7 @@
       .score-adjust { gap: 2px; }
       .score-adjust button { min-width: 24px; padding: 3px 4px; font-size: 11px; }
       .versus { font-size: clamp(36px, 10vw, 52px); }
+      .swap-sides { width: 34px; height: 30px; font-size: 18px; }
 
       .side { grid-template-columns: 1fr 1fr; gap: 8px; }
       .score-item { min-height: 72px; }
@@ -532,7 +564,10 @@
               <button type="button" data-adjust="left,3">+3</button>
             </div>
           </div>
-          <div class="versus">X</div>
+          <div class="versus-control">
+            <div class="versus">X</div>
+            <button id="swapSidesBtn" class="swap-sides" type="button" aria-label="交換左右玩家" title="交換左右玩家">⇄</button>
+          </div>
           <div>
             <div class="score-box"><div id="rightScore" class="score-value">0</div></div>
             <div class="score-title">SCORE</div>
@@ -595,6 +630,7 @@
       result: "",
       leftMissCount: 0,
       rightMissCount: 0,
+      currentMatchSwapped: false,
     };
 
     let tournament = null;
@@ -803,6 +839,7 @@
       createTieBreakMatches();
       const current = getCurrentMatch();
       if (!current) {
+        state.currentMatchSwapped = false;
         if (tournament && getFlatMatches(tournament.rounds).length > 0) {
           const total = getFlatMatches(tournament.rounds).length;
           setRoundLabel("SCHEDULE DONE", `${total}/${total}`);
@@ -815,8 +852,11 @@
       const { match, index, total } = current;
       setRoundLabel(`T${match.table}/R${match.round}`, `${index + 1}/${total}`);
 
-      const changed = state.leftName !== match.a || state.rightName !== match.b;
+      const expectedLeftName = state.currentMatchSwapped ? match.b : match.a;
+      const expectedRightName = state.currentMatchSwapped ? match.a : match.b;
+      const changed = state.leftName !== expectedLeftName || state.rightName !== expectedRightName;
       if (changed || forceReset) {
+        state.currentMatchSwapped = false;
         state.leftName = match.a;
         state.rightName = match.b;
         state.leftScore = 0;
@@ -874,6 +914,10 @@
 
       const { match } = current;
       if (!tournament.results) tournament.results = {};
+      const leftPlayer = state.leftName;
+      const rightPlayer = state.rightName;
+      const aScore = state.currentMatchSwapped ? state.rightScore : state.leftScore;
+      const bScore = state.currentMatchSwapped ? state.leftScore : state.rightScore;
 
       tournament.results[match.id] = {
         id: match.id,
@@ -881,9 +925,9 @@
         table: match.table,
         a: match.a,
         b: match.b,
-        leftScore: state.leftScore,
-        rightScore: state.rightScore,
-        winner: winnerSide === "left" ? match.a : match.b,
+        leftScore: aScore,
+        rightScore: bScore,
+        winner: winnerSide === "left" ? leftPlayer : rightPlayer,
         phase: match.phase || "round_robin",
         placement: match.placement || null,
         tieGroupId: match.tieGroupId || null,
@@ -895,8 +939,8 @@
         finalizeTieBreakGroup(match);
       } else if (match.phase === "playoff" && match.placement) {
         tournament.placements = tournament.placements || {};
-        const winner = winnerSide === "left" ? match.a : match.b;
-        const loser = winnerSide === "left" ? match.b : match.a;
+        const winner = winnerSide === "left" ? leftPlayer : rightPlayer;
+        const loser = winnerSide === "left" ? rightPlayer : leftPlayer;
         tournament.placements[winner] = match.placement[0];
         tournament.placements[loser] = match.placement[1];
       }
@@ -982,6 +1026,20 @@
 
     document.getElementById("modeTag").addEventListener("click", () => {
       window.open("./round_robin_schedule.html", "_blank");
+    });
+
+    document.getElementById("swapSidesBtn").addEventListener("click", () => {
+      if (pendingAdvance) return;
+
+      [state.leftName, state.rightName] = [state.rightName, state.leftName];
+      [state.leftScore, state.rightScore] = [state.rightScore, state.leftScore];
+      [state.leftMissCount, state.rightMissCount] = [state.rightMissCount, state.leftMissCount];
+      if (state.result === "left_win") state.result = "right_win";
+      else if (state.result === "right_win") state.result = "left_win";
+
+      if (getCurrentMatch()) state.currentMatchSwapped = !state.currentMatchSwapped;
+      render();
+      save();
     });
 
     document.getElementById("tieBtn").addEventListener("click", () => {
