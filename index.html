@@ -52,18 +52,41 @@
     }
 
     .name-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
       border: 3px solid var(--line);
       background: #fff;
       clip-path: polygon(0 0, 90% 0, 100% 40%, 100% 100%, 0 100%);
       padding: 12px 18px;
+      min-width: 0;
     }
+
+    .player-avatar {
+      display: grid;
+      place-items: center;
+      flex: 0 0 clamp(56px, 8vw, 120px);
+      width: clamp(56px, 8vw, 120px);
+      height: clamp(56px, 8vw, 120px);
+      overflow: hidden;
+      border: 3px solid #263344;
+      border-radius: 50%;
+      background: #11161d;
+      color: var(--accent);
+      font-size: clamp(24px, 4vw, 52px);
+      font-weight: 900;
+    }
+
+    .player-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .player-avatar-fallback { line-height: 1; }
 
     .name-box.right {
       clip-path: polygon(10% 0, 100% 0, 100% 100%, 0 100%, 0 40%);
     }
 
     .name-box input {
-      width: 100%;
+      flex: 1 1 auto;
+      min-width: 0;
       border: 0;
       outline: 0;
       background: transparent;
@@ -460,7 +483,9 @@
       .board { width: 100%; padding: 12px; }
 
       .top-row { grid-template-columns: 1fr 220px 1fr; gap: 10px; }
-      .name-box input { font-size: clamp(24px, 3.8vw, 40px); }
+      .name-box { gap: 8px; padding: 10px 12px; }
+      .player-avatar { flex-basis: 64px; width: 64px; height: 64px; font-size: 28px; }
+      .name-box input { font-size: clamp(22px, 3.8vw, 40px); }
       .r-label .rl-main { font-size: clamp(26px, 4.4vw, 44px); }
       .r-label .rl-sub { font-size: clamp(14px, 2vw, 20px); }
       .tag { font-size: clamp(20px, 3.3vw, 34px); padding: 6px 20px; }
@@ -497,7 +522,9 @@
         min-width: 0;
       }
       .tag { width: min(320px, 80%); }
-      .name-box input { font-size: clamp(22px, 6vw, 34px); }
+      .name-box { padding: 8px 10px; }
+      .player-avatar { flex-basis: 52px; width: 52px; height: 52px; border-width: 2px; font-size: 24px; }
+      .name-box input { font-size: clamp(18px, 5.2vw, 34px); }
 
       .main {
         grid-template-columns: 1fr;
@@ -530,7 +557,8 @@
 
     @media (max-width: 430px) {
       .board { padding: 8px; }
-      .name-box { padding: 8px 10px; border-width: 2px; }
+      .name-box { padding: 6px 8px; border-width: 2px; gap: 5px; }
+      .player-avatar { flex-basis: 42px; width: 42px; height: 42px; font-size: 20px; }
       .r-label .rl-main { font-size: clamp(24px, 8vw, 34px); }
       .r-label .rl-sub { font-size: clamp(12px, 4vw, 18px); }
       .tag { font-size: clamp(18px, 6vw, 28px); }
@@ -554,7 +582,13 @@
 <body>
   <div class="board" id="board">
     <div class="top-row">
-      <div class="name-box"><input id="leftName" value="B Side" /></div>
+      <div class="name-box left">
+        <input id="leftName" value="B Side" />
+        <div id="leftAvatar" class="player-avatar" aria-label="左側玩家頭像">
+          <img id="leftAvatarImage" alt="" hidden />
+          <span id="leftAvatarFallback" class="player-avatar-fallback">B</span>
+        </div>
+      </div>
       <div class="center-status">
         <div id="roundLabel" class="r-label">
           <div class="rl-main">R<strong>1</strong></div>
@@ -563,7 +597,13 @@
         <button id="modeTag" class="tag">賽程</button>
         <a class="participants-link" href="./participants.html">參賽者管理</a>
       </div>
-      <div class="name-box right"><input id="rightName" value="X Side" /></div>
+      <div class="name-box right">
+        <div id="rightAvatar" class="player-avatar" aria-label="右側玩家頭像">
+          <img id="rightAvatarImage" alt="" hidden />
+          <span id="rightAvatarFallback" class="player-avatar-fallback">X</span>
+        </div>
+        <input id="rightName" value="X Side" />
+      </div>
     </div>
 
     <div class="main">
@@ -630,6 +670,8 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./supabase-config.js"></script>
   <script>
     const rules = [
       { key: "spin", name: "SPIN", sub: "Finish", point: 1, cls: "" },
@@ -640,6 +682,112 @@
 
     const scoreboardKey = "offline-scoreboard-v1";
     const tournamentKey = "offline-tournament-v1";
+    const participantAvatarBucket = "participant-avatars";
+    let participantAvatarClient = null;
+    let participantAvatarUrls = new Map();
+    let participantAvatarUserId = null;
+    let participantAvatarLoadGeneration = 0;
+
+    function normalizeParticipantName(name) {
+      return String(name || "").normalize("NFKC").trim().toLocaleLowerCase("zh-Hant");
+    }
+
+    function renderPlayerAvatars() {
+      ["left", "right"].forEach((side) => {
+        const name = String(state[`${side}Name`] || "").trim();
+        const key = normalizeParticipantName(name);
+        const image = document.getElementById(`${side}AvatarImage`);
+        const fallback = document.getElementById(`${side}AvatarFallback`);
+        const avatarUrl = participantAvatarUrls.get(key);
+
+        fallback.textContent = name ? Array.from(name)[0] : (side === "left" ? "B" : "X");
+        fallback.hidden = !!avatarUrl;
+        image.hidden = !avatarUrl;
+        if (avatarUrl) {
+          if (image.src !== avatarUrl) image.src = avatarUrl;
+          image.onerror = () => {
+            participantAvatarUrls.delete(key);
+            renderPlayerAvatars();
+          };
+        } else {
+          image.removeAttribute("src");
+          image.onerror = null;
+        }
+      });
+    }
+
+    async function loadParticipantAvatars(session) {
+      const generation = ++participantAvatarLoadGeneration;
+      const userId = session?.user?.id || null;
+      if (!userId) {
+        participantAvatarUserId = null;
+        participantAvatarUrls = new Map();
+        renderPlayerAvatars();
+        return;
+      }
+      if (participantAvatarUserId === userId && participantAvatarUrls.size) return;
+
+      participantAvatarUserId = userId;
+      participantAvatarUrls = new Map();
+      renderPlayerAvatars();
+      try {
+        const { data: participants, error } = await participantAvatarClient
+          .from("participants")
+          .select("display_name, avatar_path");
+        if (error) throw error;
+        if (generation !== participantAvatarLoadGeneration) return;
+
+        const paths = [...new Set((participants || []).map((row) => row.avatar_path).filter(Boolean))];
+        if (!paths.length) return;
+
+        const { data: signedAvatars, error: signedError } = await participantAvatarClient
+          .storage
+          .from(participantAvatarBucket)
+          .createSignedUrls(paths, 3600);
+        if (signedError) throw signedError;
+        if (generation !== participantAvatarLoadGeneration) return;
+
+        const urlsByPath = new Map((signedAvatars || [])
+          .filter((item) => item.path && item.signedUrl)
+          .map((item) => [item.path, item.signedUrl]));
+        participantAvatarUrls = new Map();
+        (participants || []).forEach((row) => {
+          const url = urlsByPath.get(row.avatar_path);
+          const key = normalizeParticipantName(row.display_name);
+          if (url && key) participantAvatarUrls.set(key, url);
+        });
+        renderPlayerAvatars();
+      } catch (error) {
+        if (generation === participantAvatarLoadGeneration) {
+          participantAvatarUrls = new Map();
+          renderPlayerAvatars();
+          console.warn("參賽者頭像載入失敗：", error);
+        }
+      }
+    }
+
+    function initializeParticipantAvatars() {
+      const config = window.SUPABASE_CONFIG || {};
+      const publicKey = config.publishableKey || config.anonKey || "";
+      if (!config.url || !publicKey || !window.supabase?.createClient) {
+        renderPlayerAvatars();
+        return;
+      }
+
+      participantAvatarClient = window.supabase.createClient(config.url, publicKey);
+      participantAvatarClient.auth.onAuthStateChange((_event, session) => {
+        setTimeout(() => { void loadParticipantAvatars(session); }, 0);
+      });
+      participantAvatarClient.auth.getSession()
+        .then(({ data, error }) => {
+          if (error) throw error;
+          void loadParticipantAvatars(data.session);
+        })
+        .catch((error) => {
+          console.warn("登入狀態讀取失敗，顯示頭像縮寫：", error);
+          void loadParticipantAvatars(null);
+        });
+    }
 
     const state = {
       leftName: "B Side",
@@ -911,6 +1059,7 @@
     function render() {
       document.getElementById("leftName").value = state.leftName;
       document.getElementById("rightName").value = state.rightName;
+      renderPlayerAvatars();
       const lockNames = !!getCurrentMatch();
       document.getElementById("leftName").readOnly = lockNames;
       document.getElementById("rightName").readOnly = lockNames;
@@ -1034,12 +1183,14 @@
     document.getElementById("leftName").addEventListener("input", (e) => {
       if (getCurrentMatch()) return;
       state.leftName = e.target.value;
+      renderPlayerAvatars();
       save();
     });
 
     document.getElementById("rightName").addEventListener("input", (e) => {
       if (getCurrentMatch()) return;
       state.rightName = e.target.value;
+      renderPlayerAvatars();
       save();
     });
 
@@ -1099,6 +1250,7 @@
     state.rightMissCount = Math.max(0, Math.min(2, Number(state.rightMissCount) || 0));
     save();
     render();
+    initializeParticipantAvatars();
   </script>
 </body>
 </html>
