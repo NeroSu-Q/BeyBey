@@ -151,6 +151,20 @@
     .message[data-kind="success"] { border-color: #276c39; color: #d9ffe0; background: #13331b; }
     [hidden] { display: none !important; }
 
+    .confirm-dialog {
+      width: min(480px, calc(100% - 28px));
+      padding: 22px;
+      border: 1px solid #41536c;
+      border-radius: 10px;
+      background: #11161d;
+      color: var(--text);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .5);
+    }
+    .confirm-dialog::backdrop { background: rgba(0, 0, 0, .72); }
+    .confirm-dialog h2 { margin: 0 0 12px; }
+    .confirm-dialog p { line-height: 1.6; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 700px; }
     th, td { padding: 12px 10px; border-bottom: 1px solid #273447; text-align: left; }
@@ -169,6 +183,8 @@
       .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .login-grid button, .form-actions button { width: 100%; }
       .form-actions { flex-direction: column; }
+      .dialog-actions { flex-direction: column-reverse; }
+      .dialog-actions button { width: 100%; }
       .avatar-editor { align-items: flex-start; }
       .avatar-preview, .avatar-placeholder { width: 76px; height: 76px; flex-basis: 76px; }
       header { align-items: flex-start; }
@@ -275,6 +291,27 @@
         </table>
       </div>
     </section>
+
+    <dialog id="deleteConfirmDialog" class="confirm-dialog" aria-labelledby="deleteDialogTitle">
+      <h2 id="deleteDialogTitle">刪除參賽者</h2>
+      <p>即將永久刪除「<strong id="deleteParticipantName"></strong>」的參賽者資料。請重新輸入目前主控帳號的電子郵件與密碼確認。</p>
+      <p class="small">既有比賽結算紀錄會保留；刪除參賽者資料後無法復原。</p>
+      <form id="deleteConfirmForm" class="entry-grid">
+        <div>
+          <label for="deleteConfirmEmail">主控電子郵件</label>
+          <input id="deleteConfirmEmail" type="email" autocomplete="username" required />
+        </div>
+        <div>
+          <label for="deleteConfirmPassword">主控密碼</label>
+          <input id="deleteConfirmPassword" type="password" autocomplete="current-password" required />
+        </div>
+        <div id="deleteConfirmMessage" class="message" role="status" aria-live="polite" hidden></div>
+        <div class="dialog-actions">
+          <button id="cancelDeleteButton" type="button">取消</button>
+          <button id="confirmDeleteButton" class="danger" type="submit">驗證並刪除</button>
+        </div>
+      </form>
+    </dialog>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -299,6 +336,14 @@
     const saveButton = document.getElementById("saveParticipantButton");
     const cancelEditButton = document.getElementById("cancelEditButton");
     const participantsBody = document.getElementById("participantsBody");
+    const deleteDialog = document.getElementById("deleteConfirmDialog");
+    const deleteConfirmForm = document.getElementById("deleteConfirmForm");
+    const deleteConfirmEmail = document.getElementById("deleteConfirmEmail");
+    const deleteConfirmPassword = document.getElementById("deleteConfirmPassword");
+    const deleteParticipantName = document.getElementById("deleteParticipantName");
+    const deleteConfirmMessage = document.getElementById("deleteConfirmMessage");
+    const cancelDeleteButton = document.getElementById("cancelDeleteButton");
+    const confirmDeleteButton = document.getElementById("confirmDeleteButton");
 
     let client = null;
     let editingId = null;
@@ -307,6 +352,7 @@
     let selectedAvatarFile = null;
     let avatarPreviewObjectUrl = null;
     let avatarUrls = new Map();
+    let pendingDeleteParticipant = null;
     const avatarBucket = "participant-avatars";
 
     function showMessage(element, message, kind = "info") {
@@ -317,6 +363,7 @@
 
     function setLoggedOut() {
       activeUserId = null;
+      if (deleteDialog.open) deleteDialog.close();
       loginPanel.hidden = false;
       adminPanel.hidden = true;
       document.getElementById("adminEmail").textContent = "";
@@ -436,6 +483,7 @@
           () => toggleActive(participant),
           participant.is_active ? "danger" : ""
         ));
+        actions.appendChild(makeActionButton("刪除", () => requestParticipantDeletion(participant), "danger"));
         actionsCell.appendChild(actions);
         row.append(profileCell, starCell, recordCell, statusCell, createdCell, actionsCell);
         participantsBody.appendChild(row);
@@ -534,6 +582,116 @@
         showMessage(adminMessage, `更新失敗：${error.message || error}`, "error");
       }
     }
+
+    function requestParticipantDeletion(participant) {
+      if (!client || !activeUserId) {
+        showMessage(adminMessage, "登入主控帳號後才能刪除參賽者。", "error");
+        return;
+      }
+      pendingDeleteParticipant = participant;
+      deleteParticipantName.textContent = participant.display_name;
+      deleteConfirmForm.reset();
+      showMessage(deleteConfirmMessage, "");
+      deleteDialog.showModal();
+      deleteConfirmEmail.focus();
+    }
+
+    deleteDialog.addEventListener("close", () => {
+      pendingDeleteParticipant = null;
+      deleteConfirmForm.reset();
+      showMessage(deleteConfirmMessage, "");
+      confirmDeleteButton.disabled = false;
+      cancelDeleteButton.disabled = false;
+    });
+
+    cancelDeleteButton.addEventListener("click", () => deleteDialog.close());
+
+    deleteConfirmForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const participant = pendingDeleteParticipant;
+      const expectedAdminId = activeUserId;
+      if (!participant || !expectedAdminId) {
+        showMessage(deleteConfirmMessage, "登入狀態已失效，請重新登入後再試。", "error");
+        return;
+      }
+
+      const email = deleteConfirmEmail.value.trim();
+      const password = deleteConfirmPassword.value;
+      confirmDeleteButton.disabled = true;
+      cancelDeleteButton.disabled = true;
+      showMessage(deleteConfirmMessage, "正在驗證帳號並刪除…");
+
+      try {
+        const config = window.SUPABASE_CONFIG || {};
+        const publicKey = config.publishableKey || config.anonKey || "";
+        if (!config.url || !publicKey) throw new Error("Supabase 尚未設定，無法驗證帳號。");
+
+        const verificationClient = window.supabase.createClient(config.url, publicKey, {
+          auth: {
+            autoRefreshToken: false,
+            persistSession: false,
+            detectSessionInUrl: false,
+          },
+        });
+        try {
+          const { data, error } = await verificationClient.auth.signInWithPassword({ email, password });
+          if (error || !data.user) throw new Error("電子郵件或密碼不正確。");
+          if (data.user.id !== expectedAdminId) {
+            throw new Error("請輸入目前已登入主控帳號的電子郵件與密碼。");
+          }
+        } finally {
+          try { await verificationClient.auth.signOut({ scope: "local" }); } catch {}
+        }
+
+        const { data: currentSession, error: sessionError } = await client.auth.getUser();
+        if (sessionError || !currentSession.user || currentSession.user.id !== expectedAdminId || activeUserId !== expectedAdminId) {
+          throw new Error("登入狀態已變更，請重新登入後再試。");
+        }
+
+        const { data: deleted, error: deleteError } = await client
+          .from("participants")
+          .delete()
+          .eq("id", participant.id)
+          .select("id")
+          .maybeSingle();
+        if (deleteError) {
+          if (deleteError.code === "42501") {
+            throw new Error("資料庫尚未開放刪除權限，請先在 Supabase 執行 supabase/participant-delete-migration.sql。");
+          }
+          throw deleteError;
+        }
+        if (!deleted) {
+          throw new Error("沒有刪除資料。請確認資料庫已執行 supabase/participant-delete-migration.sql，然後重新整理頁面。");
+        }
+
+        let avatarCleanupError = "";
+        if (participant.avatar_path) {
+          try {
+            const { error: storageError } = await client.storage
+              .from(avatarBucket)
+              .remove([participant.avatar_path]);
+            if (storageError) avatarCleanupError = storageError.message;
+          } catch (error) {
+            avatarCleanupError = error.message || String(error);
+          }
+        }
+        if (editingId === participant.id) cancelEditing();
+        deleteDialog.close();
+        await loadParticipants();
+        if (avatarCleanupError) {
+          showMessage(adminMessage, `已刪除「${participant.display_name}」的參賽者資料，但頭像檔未能刪除：${avatarCleanupError}`, "error");
+        } else {
+          showMessage(adminMessage, `已刪除「${participant.display_name}」；既有比賽結算紀錄仍保留。`, "success");
+        }
+      } catch (error) {
+        deleteConfirmPassword.value = "";
+        showMessage(deleteConfirmMessage, `刪除失敗：${error.message || error}`, "error");
+        deleteConfirmPassword.focus();
+      } finally {
+        confirmDeleteButton.disabled = false;
+        cancelDeleteButton.disabled = false;
+      }
+    });
 
     document.getElementById("loginForm").addEventListener("submit", async (event) => {
       event.preventDefault();
