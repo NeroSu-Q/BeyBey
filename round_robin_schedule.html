@@ -89,7 +89,8 @@
     }
 
     input[type="number"],
-    input[type="text"] {
+    input[type="text"],
+    select {
       border: 1px solid #3b4f69;
       background: #0c131d;
       color: var(--text);
@@ -108,6 +109,9 @@
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 10px;
     }
+
+    .name-field { display: grid; gap: 8px; }
+    .name-field select, .name-field input { width: 100%; min-width: 0; }
 
     .hint {
       color: var(--muted);
@@ -214,6 +218,7 @@
 
     <section class="step hidden" id="step2">
       <h2>步驟 2：輸入參賽者名字</h2>
+      <div id="participantRosterHint" class="hint">載入已登錄參賽者名單中…</div>
       <div id="nameInputs" class="name-grid"></div>
       <div class="row" style="margin-top: 10px;">
         <button id="generateBtn" class="btn primary">產生循環賽賽程圖表</button>
@@ -237,9 +242,12 @@
     </section>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./supabase-config.js"></script>
   <script>
     const draftKey = "offline-round-robin-v1";
     const tournamentKey = "offline-tournament-v1";
+    let participantNames = [];
 
     function saveData(data) {
       localStorage.setItem(draftKey, JSON.stringify(data));
@@ -277,12 +285,78 @@
       const host = document.getElementById("nameInputs");
       host.innerHTML = "";
       for (let i = 0; i < count; i += 1) {
+        const field = document.createElement("div");
+        field.className = "name-field";
+        const inputId = `playerName${i}`;
+        const label = document.createElement("label");
+        label.htmlFor = inputId;
+        label.textContent = `選手 ${i + 1}`;
+        const select = document.createElement("select");
+        select.dataset.inputId = inputId;
+        select.setAttribute("aria-label", `選擇已登錄參賽者，選手 ${i + 1}`);
         const input = document.createElement("input");
         input.type = "text";
-        input.placeholder = `選手 ${i + 1}`;
+        input.id = inputId;
+        input.placeholder = "或輸入其他名稱";
         input.value = names[i] || "";
         input.dataset.index = String(i);
-        host.appendChild(input);
+        populateParticipantSelect(select, input.value);
+        select.addEventListener("change", () => {
+          if (select.value) input.value = select.value;
+        });
+        input.addEventListener("input", () => {
+          select.value = participantNames.includes(input.value.trim()) ? input.value.trim() : "";
+        });
+        field.append(label, select, input);
+        host.appendChild(field);
+      }
+    }
+
+    function populateParticipantSelect(select, selectedName = "") {
+      select.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = participantNames.length ? "選擇已登錄參賽者" : "目前沒有可選參賽者";
+      select.appendChild(placeholder);
+      participantNames.forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        select.appendChild(option);
+      });
+      select.value = participantNames.includes(selectedName) ? selectedName : "";
+    }
+
+    function refreshParticipantSelects() {
+      document.querySelectorAll("#nameInputs select[data-input-id]").forEach((select) => {
+        const input = document.getElementById(select.dataset.inputId);
+        populateParticipantSelect(select, input ? input.value.trim() : "");
+      });
+    }
+
+    async function loadParticipantNames() {
+      const hint = document.getElementById("participantRosterHint");
+      const config = window.SUPABASE_CONFIG || {};
+      const publicKey = config.publishableKey || config.anonKey || "";
+      if (!config.url || !publicKey || !window.supabase || !window.supabase.createClient) {
+        hint.textContent = "參賽者名單尚未連線；仍可手動輸入名稱。";
+        return;
+      }
+      try {
+        const client = window.supabase.createClient(config.url, publicKey);
+        const { data, error } = await client
+          .from("participants")
+          .select("display_name")
+          .eq("is_active", true)
+          .order("display_name", { ascending: true });
+        if (error) throw error;
+        participantNames = [...new Set((data || []).map((row) => row.display_name).filter(Boolean))];
+        refreshParticipantSelects();
+        hint.textContent = participantNames.length
+          ? `已載入 ${participantNames.length} 位參賽者；可下拉選擇或手動輸入。`
+          : "目前沒有啟用中的參賽者；仍可手動輸入名稱。";
+      } catch (error) {
+        hint.textContent = "參賽者名單載入失敗；仍可手動輸入名稱。請確認 Supabase 權限設定。";
       }
     }
 
@@ -809,6 +883,8 @@
       renderSchedule(names, { rounds: latest.rounds, hasBye: names.length % 2 === 1 }, latest);
       showStep(true, true);
     });
+
+    void loadParticipantNames();
   </script>
 </body>
 </html>

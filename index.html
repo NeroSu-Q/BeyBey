@@ -139,6 +139,24 @@
       cursor: pointer;
     }
 
+    .participants-link {
+      border: 1px solid #41536c;
+      border-radius: 6px;
+      background: #11161d;
+      color: var(--accent);
+      padding: 7px 14px;
+      font-size: 16px;
+      font-weight: 800;
+      text-decoration: none;
+    }
+
+    .participants-link:hover,
+    .participants-link:focus-visible {
+      border-color: var(--line);
+      color: var(--line);
+      outline: none;
+    }
+
     .main {
       margin-top: 14px;
       display: grid;
@@ -543,6 +561,7 @@
           <div class="rl-sub">&nbsp;</div>
         </div>
         <button id="modeTag" class="tag">賽程</button>
+        <a class="participants-link" href="./participants.html">參賽者管理</a>
       </div>
       <div class="name-box right"><input id="rightName" value="X Side" /></div>
     </div>
