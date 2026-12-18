@@ -190,6 +190,8 @@
       color: #d7e3ff;
     }
 
+    .settlement-actions { margin-top: 10px; }
+
     .phase-title {
       margin: 18px 0 8px;
       font-size: 24px;
@@ -238,6 +240,11 @@
       <div id="standings" class="standings hidden">
         <h3>最終積分榜</h3>
         <div id="standingsTable"></div>
+        <div id="settlementStatus" class="hint" role="status" aria-live="polite"></div>
+        <div class="row settlement-actions">
+          <a id="adminLoginLink" class="btn hidden" href="./participants.html">前往主控登入</a>
+          <button id="retrySettlementButton" class="btn primary hidden" type="button">重試賽後結算</button>
+        </div>
       </div>
     </section>
   </div>
@@ -249,6 +256,9 @@
     const tournamentKey = "offline-tournament-v1";
     let participantNames = [];
     let participantRosterState = "loading";
+    let supabaseClient = null;
+    let settlingTournamentId = null;
+    const settlementAttempts = new Set();
 
     function saveData(data) {
       localStorage.setItem(draftKey, JSON.stringify(data));
@@ -282,6 +292,22 @@
       }
     }
 
+    function createUuid() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+        const random = Math.random() * 16 | 0;
+        return (char === "x" ? random : (random & 3 | 8)).toString(16);
+      });
+    }
+
+    function ensureTournamentId(tournamentState) {
+      if (!tournamentState.tournamentId) {
+        tournamentState.tournamentId = createUuid();
+        saveTournament(tournamentState);
+      }
+      return tournamentState.tournamentId;
+    }
+
     function createNameInputs(count, names = []) {
       const host = document.getElementById("nameInputs");
       host.innerHTML = "";
@@ -298,6 +324,7 @@
         const input = document.createElement("input");
         input.type = "text";
         input.id = inputId;
+        input.maxLength = 60;
         input.placeholder = "或輸入其他名稱";
         input.value = names[i] || "";
         input.dataset.index = String(i);
@@ -352,8 +379,8 @@
         return;
       }
       try {
-        const client = window.supabase.createClient(config.url, publicKey);
-        const { data, error } = await client
+        supabaseClient = supabaseClient || window.supabase.createClient(config.url, publicKey);
+        const { data, error } = await supabaseClient
           .from("participants")
           .select("display_name")
           .eq("is_active", true)
@@ -632,21 +659,117 @@
       return rows;
     }
 
-    function buildStandingsTable(rows) {
+    function createSettlementPayload(tournamentState, rows) {
+      const records = new Map((tournamentState.players || []).map((name) => [name, { wins: 0, losses: 0 }]));
+      const matches = Object.values(tournamentState.results || {});
+      matches.forEach((result) => {
+        if (!result || !records.has(result.a) || !records.has(result.b)) return;
+        const aScore = Number(result.leftScore) || 0;
+        const bScore = Number(result.rightScore) || 0;
+        if (aScore > bScore) {
+          records.get(result.a).wins += 1;
+          records.get(result.b).losses += 1;
+        } else if (bScore > aScore) {
+          records.get(result.b).wins += 1;
+          records.get(result.a).losses += 1;
+        }
+      });
+
+      const playerCount = (tournamentState.players || []).length;
+      const players = rows.map((row, index) => {
+        const placement = Number(row.placement || row.baseRank) || index + 1;
+        const record = records.get(row.player) || { wins: 0, losses: 0 };
+        return {
+          display_name: row.player,
+          placement,
+          wins_added: record.wins,
+          losses_added: record.losses,
+          stars_awarded: playerCount - placement + 1,
+        };
+      });
+      return {
+        players,
+        matches: matches.map((result) => ({
+          match_id: result.id,
+          round: result.round,
+          table: result.table,
+          player_a: result.a,
+          player_b: result.b,
+          score_a: Number(result.leftScore) || 0,
+          score_b: Number(result.rightScore) || 0,
+          phase: result.phase || "round_robin",
+          completed_at: result.completedAt || null,
+        })),
+      };
+    }
+
+    async function settleCompletedTournament(tournamentState, rows, allowRetry = false) {
+      if (!tournamentState || !Array.isArray(rows) || rows.length < 2) return;
+      const tournamentId = ensureTournamentId(tournamentState);
+      if (tournamentState.cloudSettled || settlingTournamentId === tournamentId) return;
+      if (!allowRetry && settlementAttempts.has(tournamentId)) return;
+      settlementAttempts.add(tournamentId);
+      settlingTournamentId = tournamentId;
+
+      const status = document.getElementById("settlementStatus");
+      const loginLink = document.getElementById("adminLoginLink");
+      const retryButton = document.getElementById("retrySettlementButton");
+      status.textContent = "正在保存賽後戰績與星星變化…";
+      loginLink.classList.add("hidden");
+      retryButton.classList.add("hidden");
+      try {
+        if (!supabaseClient) throw new Error("Supabase 尚未連線，請確認設定後重新整理頁面。");
+        const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!sessionData.session) {
+          status.textContent = "尚未登入主控帳號。請先登入，再按重試完成賽後結算。";
+          loginLink.classList.remove("hidden");
+          retryButton.classList.remove("hidden");
+          return;
+        }
+
+        const payload = createSettlementPayload(tournamentState, rows);
+        const { data, error } = await supabaseClient.rpc("settle_tournament", {
+          p_tournament_id: tournamentId,
+          p_payload: payload,
+        });
+        if (error) throw error;
+
+        const settlementPlayers = data && Array.isArray(data.players) ? data.players : [];
+        tournamentState.cloudSettled = true;
+        tournamentState.settlementSummary = settlementPlayers;
+        saveTournament(tournamentState);
+        const awards = settlementPlayers
+          .map((player) => `${player.display_name} +${player.stars_awarded}★（共 ${player.stars_after}）`)
+          .join("、");
+        const addedNames = settlementPlayers.filter((player) => player.created).map((player) => player.display_name);
+        const addedText = addedNames.length ? ` 新加入名單：${addedNames.join("、")}。` : "";
+        status.textContent = data && data.already_settled
+          ? `本場比賽已結算過，未重複加算。${awards ? ` 星星紀錄：${awards}` : ""}`
+          : `賽後戰績與星星變化已保存至伺服器。${addedText}${awards ? ` 星星變化：${awards}` : ""}`;
+        await loadParticipantNames();
+      } catch (error) {
+        status.textContent = `賽後結算失敗：${error.message || error}`;
+        loginLink.classList.remove("hidden");
+        retryButton.classList.remove("hidden");
+      } finally {
+        settlingTournamentId = null;
+      }
+    }
+
+    function buildStandingsTable(rows, showStarAwards = false) {
       const table = document.createElement("table");
-      table.innerHTML = `
-        <thead>
-          <tr>
-            <th>排名</th>
-            <th>選手</th>
-            <th>積分</th>
-            <th>總分</th>
-            <th>失分</th>
-            <th>分差</th>
-            <th>勝/和/敗</th>
-          </tr>
-        </thead>
-      `;
+      const headers = ["排名", "選手", "積分", "總分", "失分", "分差", "勝/和/敗"];
+      if (showStarAwards) headers.push("本次星星");
+      const thead = document.createElement("thead");
+      const headerRow = document.createElement("tr");
+      headers.forEach((label) => {
+        const th = document.createElement("th");
+        th.textContent = label;
+        headerRow.appendChild(th);
+      });
+      thead.appendChild(headerRow);
+      table.appendChild(thead);
       const tbody = document.createElement("tbody");
       let lastPoints = null;
       let lastRank = 0;
@@ -655,7 +778,16 @@
         lastPoints = r.points;
         lastRank = rank;
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${rank}</td><td>${r.player}</td><td>${r.points}</td><td>${r.totalScore}</td><td>${r.againstScore}</td><td>${r.diff}</td><td>${r.win}/${r.draw}/${r.lose}</td>`;
+        const cells = [rank, r.player, r.points, r.totalScore, r.againstScore, r.diff, `${r.win}/${r.draw}/${r.lose}`];
+        if (showStarAwards) {
+          const awardRank = Number(r.placement || r.baseRank) || idx + 1;
+          cells.push(`+${rows.length - awardRank + 1}★`);
+        }
+        cells.forEach((value) => {
+          const td = document.createElement("td");
+          td.textContent = String(value);
+          tr.appendChild(td);
+        });
         tbody.appendChild(tr);
       });
       table.appendChild(tbody);
@@ -665,9 +797,15 @@
     function renderStandings(players, tournamentState, allDone) {
       const host = document.getElementById("standings");
       const tableHost = document.getElementById("standingsTable");
+      const status = document.getElementById("settlementStatus");
+      const loginLink = document.getElementById("adminLoginLink");
+      const retryButton = document.getElementById("retrySettlementButton");
       if (!allDone) {
         host.classList.add("hidden");
         tableHost.innerHTML = "";
+        status.textContent = "";
+        loginLink.classList.add("hidden");
+        retryButton.classList.add("hidden");
         return;
       }
 
@@ -677,8 +815,18 @@
         tournamentState ? tournamentState.placements : null
       );
       tableHost.innerHTML = "";
-      tableHost.appendChild(buildStandingsTable(rows));
+      tableHost.appendChild(buildStandingsTable(rows, true));
       host.classList.remove("hidden");
+      if (tournamentState && tournamentState.cloudSettled) {
+        const awards = (tournamentState.settlementSummary || [])
+          .map((player) => `${player.display_name} +${player.stars_awarded}★（共 ${player.stars_after}）`)
+          .join("、");
+        status.textContent = `賽後戰績與星星變化已同步至伺服器。${awards ? ` 星星紀錄：${awards}` : ""}`;
+        loginLink.classList.add("hidden");
+        retryButton.classList.add("hidden");
+      } else {
+        void settleCompletedTournament(tournamentState, rows);
+      }
     }
 
     function renderPreliminaryStandings(players, tournamentState, leagueFinished) {
@@ -702,6 +850,7 @@
 
     function renderSchedule(names, schedule, tournamentState = null) {
       if (tournamentState) {
+        ensureTournamentId(tournamentState);
         createTieBreakMatches(tournamentState);
         schedule.rounds = tournamentState.rounds;
       }
@@ -748,9 +897,13 @@
           const status = res ? "完成" : (idx === currentIndex ? "進行中" : "待賽");
           const resultText = res ? `${res.leftScore} : ${res.rightScore}（${res.winner}）` : "-";
           const tr = document.createElement("tr");
-          tr.innerHTML = `<td>${m.table}</td><td>${m.a}</td><td>${m.b}</td><td>${status}</td><td>${resultText}</td><td></td>`;
+          [m.table, m.a, m.b, status, resultText, ""].forEach((value) => {
+            const td = document.createElement("td");
+            td.textContent = String(value);
+            tr.appendChild(td);
+          });
 
-          if (res && tournamentState) {
+          if (res && tournamentState && !tournamentState.cloudSettled) {
             const editButton = document.createElement("button");
             editButton.type = "button";
             editButton.className = "edit-btn";
@@ -835,8 +988,14 @@
     document.getElementById("generateBtn").addEventListener("click", () => {
       const count = Number(document.getElementById("playerCount").value);
       const names = collectNames(count);
+      const normalizedNames = names.map((name) => name.normalize("NFKC").trim().toLocaleLowerCase("zh-Hant"));
+      if (new Set(normalizedNames).size !== normalizedNames.length) {
+        alert("參賽者名稱不可重複，請確認下拉選單或手動輸入的名稱。");
+        return;
+      }
       const schedule = buildRoundRobin(names);
       const tournament = {
+        tournamentId: createUuid(),
         createdAt: new Date().toISOString(),
         players: names,
         rounds: schedule.rounds,
@@ -847,6 +1006,17 @@
       renderSchedule(names, schedule, tournament);
       showStep(true, true);
       saveData({ count, names });
+    });
+
+    document.getElementById("retrySettlementButton").addEventListener("click", () => {
+      const tournamentState = loadTournament();
+      if (!tournamentState || !Array.isArray(tournamentState.players)) return;
+      const rows = computeStandings(
+        tournamentState.players,
+        tournamentState.results || {},
+        tournamentState.placements || null
+      );
+      void settleCompletedTournament(tournamentState, rows, true);
     });
 
     document.getElementById("backBtn").addEventListener("click", () => {
@@ -867,6 +1037,8 @@
       document.getElementById("rounds").innerHTML = "";
       showStep(false, false);
     });
+
+    void loadParticipantNames();
 
     const saved = loadData();
     if (saved && isWholeNumber(saved.count) && saved.count >= 2 && saved.count <= 64) {
@@ -896,7 +1068,6 @@
       showStep(true, true);
     });
 
-    void loadParticipantNames();
   </script>
 </body>
 </html>
