@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>參賽者管理</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0e11;
+      --panel: #11161d;
+      --panel-2: #171d24;
+      --line: #25ff35;
+      --text: #f5f8ff;
+      --muted: #aeb8d6;
+      --accent: #b7c1ff;
+      --danger: #ff7888;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+      color: var(--text);
+      font-family: "Bahnschrift", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background:
+        radial-gradient(circle at 50% -20%, #1b222c 5%, transparent 60%),
+        repeating-linear-gradient(135deg, #0b0e11 0 18px, #0f141b 18px 36px),
+        var(--bg);
+    }
+
+    .page { width: min(980px, 100%); margin: 0 auto; }
+
+    header, .panel, .toolbar, .form-actions, .row-actions {
+      display: flex;
+      align-items: center;
+    }
+
+    header, .toolbar { justify-content: space-between; gap: 16px; }
+
+    h1 { margin: 0; color: var(--line); font-size: clamp(28px, 5vw, 42px); }
+    h2 { margin: 0 0 16px; font-size: 22px; }
+    p { color: var(--muted); line-height: 1.6; }
+
+    a { color: var(--accent); }
+
+    .panel {
+      display: block;
+      margin-top: 20px;
+      padding: 22px;
+      border: 1px solid #273447;
+      border-radius: 10px;
+      background: rgba(17, 22, 29, .94);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, .28);
+    }
+
+    .top-link, button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 8px 14px;
+      border: 1px solid #41536c;
+      border-radius: 6px;
+      background: #101823;
+      color: var(--text);
+      font: inherit;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:hover, .top-link:hover { border-color: var(--line); color: var(--line); }
+    button:disabled { opacity: .55; cursor: wait; }
+    button.primary { border-color: #25a83a; background: #13331b; color: #d9ffe0; }
+    button.danger { color: #ffd7dc; border-color: #75434d; background: #29171c; }
+
+    label { display: block; margin-bottom: 7px; color: var(--muted); font-weight: 700; }
+
+    input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid #41536c;
+      border-radius: 6px;
+      background: #0c1219;
+      color: var(--text);
+      font: inherit;
+    }
+
+    input:focus { outline: 2px solid rgba(37, 255, 53, .45); border-color: var(--line); }
+
+    .login-grid, .entry-grid { display: grid; gap: 14px; }
+    .login-grid { grid-template-columns: 1fr 1fr auto; align-items: end; }
+    .entry-grid { grid-template-columns: 1fr; }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .stat-output {
+      display: block;
+      min-height: 42px;
+      padding: 10px 12px;
+      border: 1px solid #41536c;
+      border-radius: 6px;
+      background: #101823;
+      color: var(--text);
+      font-weight: 800;
+    }
+    .form-actions, .row-actions { display: flex; gap: 8px; }
+    .form-actions { margin-top: 16px; }
+    .avatar-editor { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; }
+    .avatar-preview, .avatar-placeholder {
+      width: 96px;
+      height: 96px;
+      flex: 0 0 96px;
+      border: 2px solid #41536c;
+      border-radius: 50%;
+      background: #0c1219;
+      object-fit: cover;
+    }
+    .avatar-placeholder { display: grid; place-items: center; color: var(--muted); font-weight: 800; }
+    .avatar-file { flex: 1; min-width: 0; }
+    .avatar-file input { padding: 7px; }
+    .participant-profile { display: flex; align-items: center; gap: 11px; min-width: 210px; }
+    .avatar-thumb, .avatar-fallback {
+      width: 48px;
+      height: 48px;
+      flex: 0 0 48px;
+      border: 1px solid #41536c;
+      border-radius: 50%;
+      background: #0c1219;
+      object-fit: cover;
+    }
+    .avatar-fallback { display: grid; place-items: center; color: var(--accent); font-weight: 900; }
+    .participant-name { font-weight: 800; }
+    .toolbar { margin-bottom: 18px; }
+    .toolbar p { margin: 0; }
+
+    .notice, .message {
+      margin-top: 14px;
+      padding: 11px 13px;
+      border: 1px solid #41536c;
+      border-radius: 6px;
+      background: #101823;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .message[data-kind="error"] { border-color: #75434d; color: #ffd7dc; background: #29171c; }
+    .message[data-kind="success"] { border-color: #276c39; color: #d9ffe0; background: #13331b; }
+    [hidden] { display: none !important; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 700px; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid #273447; text-align: left; }
+    th { color: var(--accent); font-size: 14px; white-space: nowrap; }
+    td { color: var(--text); }
+    .status { display: inline-block; padding: 4px 9px; border-radius: 999px; font-size: 13px; font-weight: 800; }
+    .status.active { background: #13331b; color: #9bffab; }
+    .status.archived { background: #282c33; color: #c1c8d3; }
+    .empty { padding: 22px 10px; color: var(--muted); text-align: center; }
+    .small { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+
+    @media (max-width: 700px) {
+      body { padding: 14px; }
+      .panel { padding: 16px; }
+      .login-grid { grid-template-columns: 1fr; }
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .login-grid button, .form-actions button { width: 100%; }
+      .form-actions { flex-direction: column; }
+      .avatar-editor { align-items: flex-start; }
+      .avatar-preview, .avatar-placeholder { width: 76px; height: 76px; flex-basis: 76px; }
+      header { align-items: flex-start; }
+      .toolbar { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (max-width: 420px) {
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <h1>參賽者管理</h1>
+      <a class="top-link" href="./index.html">返回記分板</a>
+    </header>
+
+    <section id="setupNotice" class="panel" hidden>
+      <h2>尚未設定 Supabase 連線</h2>
+      <p>請在 <code>supabase-config.js</code> 填入 Supabase Project URL 與 publishable／anon 公開金鑰，再重新載入此頁。</p>
+      <p class="small">只放公開金鑰。請勿將 service_role 私密金鑰放入網頁或 GitHub。</p>
+      <div id="setupMessage" class="message" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <section id="loginPanel" class="panel" hidden>
+      <h2>主控登入</h2>
+      <p>只有已授權的主控帳號可以查看與修改參賽者資料。</p>
+      <form id="loginForm" class="login-grid">
+        <div>
+          <label for="email">電子郵件</label>
+          <input id="email" name="email" type="email" autocomplete="username" required />
+        </div>
+        <div>
+          <label for="password">密碼</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+        </div>
+        <button id="loginButton" class="primary" type="submit">登入</button>
+      </form>
+      <div id="loginMessage" class="message" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <section id="adminPanel" class="panel" hidden>
+      <div class="toolbar">
+        <p>已登入：<strong id="adminEmail"></strong></p>
+        <button id="logoutButton" type="button">登出</button>
+      </div>
+
+      <h2>參賽者資料</h2>
+      <form id="participantForm" class="entry-grid">
+        <div class="avatar-editor">
+          <div>
+            <div id="avatarPlaceholder" class="avatar-placeholder" aria-label="尚未選擇頭像">頭像</div>
+            <img id="avatarPreview" class="avatar-preview" alt="參賽者頭像預覽" hidden />
+          </div>
+          <div class="avatar-file">
+            <label for="avatarFile">頭像圖片</label>
+            <input id="avatarFile" name="avatarFile" type="file" accept="image/jpeg,image/png,image/webp" />
+            <p class="small">支援 JPG、PNG、WebP，檔案上限 5 MB。</p>
+          </div>
+        </div>
+
+        <div>
+          <label for="displayName">參賽者姓名</label>
+          <input id="displayName" name="displayName" maxlength="60" autocomplete="off" required />
+        </div>
+        <div class="stats-grid">
+          <div>
+            <label for="starCount">星星數</label>
+            <input id="starCount" name="starCount" type="number" min="0" max="2147483647" step="1" value="10" required />
+          </div>
+          <div>
+            <label for="wins">勝場</label>
+            <input id="wins" name="wins" type="number" min="0" max="2147483647" step="1" value="0" required />
+          </div>
+          <div>
+            <label for="losses">敗場</label>
+            <input id="losses" name="losses" type="number" min="0" max="2147483647" step="1" value="0" required />
+          </div>
+          <div>
+            <label for="totalMatches">總場次</label>
+            <output id="totalMatches" class="stat-output">0</output>
+          </div>
+          <div>
+            <label for="winRate">勝率</label>
+            <output id="winRate" class="stat-output">0%</output>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button id="saveParticipantButton" class="primary" type="submit">新增參賽者</button>
+          <button id="cancelEditButton" type="button" hidden>取消編輯</button>
+        </div>
+      </form>
+      <p class="small">新參賽者預設 10 顆星。賽後結算會累計每場勝敗，並依循環賽名次增加星星；總場次與勝率自動計算，主控也可手動修正。停用會保留參賽者資料，方便連結歷史紀錄。</p>
+      <div id="adminMessage" class="message" role="status" aria-live="polite" hidden></div>
+
+      <div class="table-wrap" style="margin-top: 18px;">
+        <table>
+          <thead>
+            <tr><th>參賽者</th><th>星星數</th><th>戰績</th><th>狀態</th><th>建立時間</th><th>操作</th></tr>
+          </thead>
+          <tbody id="participantsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./supabase-config.js"></script>
+  <script>
+    const setupNotice = document.getElementById("setupNotice");
+    const loginPanel = document.getElementById("loginPanel");
+    const adminPanel = document.getElementById("adminPanel");
+    const loginMessage = document.getElementById("loginMessage");
+    const adminMessage = document.getElementById("adminMessage");
+    const loginButton = document.getElementById("loginButton");
+    const form = document.getElementById("participantForm");
+    const displayNameInput = document.getElementById("displayName");
+    const starCountInput = document.getElementById("starCount");
+    const winsInput = document.getElementById("wins");
+    const lossesInput = document.getElementById("losses");
+    const totalMatchesOutput = document.getElementById("totalMatches");
+    const winRateOutput = document.getElementById("winRate");
+    const avatarInput = document.getElementById("avatarFile");
+    const avatarPreview = document.getElementById("avatarPreview");
+    const avatarPlaceholder = document.getElementById("avatarPlaceholder");
+    const saveButton = document.getElementById("saveParticipantButton");
+    const cancelEditButton = document.getElementById("cancelEditButton");
+    const participantsBody = document.getElementById("participantsBody");
+
+    let client = null;
+    let editingId = null;
+    let participants = [];
+    let activeUserId = null;
+    let selectedAvatarFile = null;
+    let avatarPreviewObjectUrl = null;
+    let avatarUrls = new Map();
+    const avatarBucket = "participant-avatars";
+
+    function showMessage(element, message, kind = "info") {
+      element.textContent = message;
+      element.dataset.kind = kind;
+      element.hidden = !message;
+    }
+
+    function setLoggedOut() {
+      activeUserId = null;
+      loginPanel.hidden = false;
+      adminPanel.hidden = true;
+      document.getElementById("adminEmail").textContent = "";
+      participants = [];
+      participantsBody.replaceChildren();
+      cancelEditing();
+    }
+
+    async function setSession(session) {
+      if (!session || !session.user) {
+        setLoggedOut();
+        return;
+      }
+      if (activeUserId === session.user.id && !adminPanel.hidden) return;
+      activeUserId = session.user.id;
+      loginPanel.hidden = true;
+      adminPanel.hidden = false;
+      document.getElementById("adminEmail").textContent = session.user.email || "主控";
+      await loadParticipants();
+    }
+
+    function formatDate(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "—";
+      return new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeStyle: "short" }).format(date);
+    }
+
+    function clearAvatarPreview() {
+      if (avatarPreviewObjectUrl) URL.revokeObjectURL(avatarPreviewObjectUrl);
+      avatarPreviewObjectUrl = null;
+      avatarPreview.removeAttribute("src");
+      avatarPreview.hidden = true;
+      avatarPlaceholder.hidden = false;
+    }
+
+    function setAvatarPreview(source, isObjectUrl = false) {
+      clearAvatarPreview();
+      avatarPreview.src = source;
+      avatarPreview.hidden = false;
+      avatarPlaceholder.hidden = true;
+      if (isObjectUrl) avatarPreviewObjectUrl = source;
+    }
+
+    function makeActionButton(label, action, className = "") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      if (className) button.className = className;
+      button.addEventListener("click", action);
+      return button;
+    }
+
+    function renderParticipants() {
+      participantsBody.replaceChildren();
+      if (participants.length === 0) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 6;
+        cell.className = "empty";
+        cell.textContent = "目前沒有參賽者，請先新增一筆資料。";
+        row.appendChild(cell);
+        participantsBody.appendChild(row);
+        return;
+      }
+
+      participants.forEach((participant) => {
+        const row = document.createElement("tr");
+        const profileCell = document.createElement("td");
+        const profile = document.createElement("div");
+        profile.className = "participant-profile";
+        const avatarUrl = avatarUrls.get(participant.avatar_path);
+        if (avatarUrl) {
+          const image = document.createElement("img");
+          image.className = "avatar-thumb";
+          image.src = avatarUrl;
+          image.alt = `${participant.display_name} 頭像`;
+          image.loading = "lazy";
+          profile.appendChild(image);
+        } else {
+          const fallback = document.createElement("div");
+          fallback.className = "avatar-fallback";
+          fallback.textContent = participant.display_name.slice(0, 1);
+          profile.appendChild(fallback);
+        }
+        const textBlock = document.createElement("div");
+        const name = document.createElement("div");
+        name.className = "participant-name";
+        name.textContent = participant.display_name;
+        textBlock.appendChild(name);
+        profile.appendChild(textBlock);
+        profileCell.appendChild(profile);
+        const starCell = document.createElement("td");
+        starCell.textContent = `⭐ ${Number(participant.star_count) || 0}`;
+        const recordCell = document.createElement("td");
+        const wins = Number(participant.wins) || 0;
+        const losses = Number(participant.losses) || 0;
+        const totalMatches = wins + losses;
+        const winRate = totalMatches ? Math.round((wins / totalMatches) * 100) : 0;
+        const recordLine = document.createElement("div");
+        recordLine.textContent = `${wins} 勝 / ${losses} 敗・${totalMatches} 場`;
+        const rateLine = document.createElement("div");
+        rateLine.textContent = `勝率 ${winRate}%`;
+        recordCell.append(recordLine, rateLine);
+        const statusCell = document.createElement("td");
+        const status = document.createElement("span");
+        status.className = `status ${participant.is_active ? "active" : "archived"}`;
+        status.textContent = participant.is_active ? "啟用" : "已停用";
+        statusCell.appendChild(status);
+        const createdCell = document.createElement("td");
+        createdCell.textContent = formatDate(participant.created_at);
+        const actionsCell = document.createElement("td");
+        const actions = document.createElement("div");
+        actions.className = "row-actions";
+        actions.appendChild(makeActionButton("編輯", () => beginEdit(participant)));
+        actions.appendChild(makeActionButton(
+          participant.is_active ? "停用" : "重新啟用",
+          () => toggleActive(participant),
+          participant.is_active ? "danger" : ""
+        ));
+        actionsCell.appendChild(actions);
+        row.append(profileCell, starCell, recordCell, statusCell, createdCell, actionsCell);
+        participantsBody.appendChild(row);
+      });
+    }
+
+    async function loadParticipants() {
+      showMessage(adminMessage, "正在讀取資料…");
+      try {
+        const { data, error } = await client
+          .from("participants")
+          .select("id, display_name, is_active, created_at, avatar_path, star_count, wins, losses")
+          .order("created_at", { ascending: false });
+        if (error) {
+          showMessage(adminMessage, `讀取失敗：${error.message}`, "error");
+          return;
+        }
+        participants = data || [];
+        avatarUrls = new Map();
+        const avatarPaths = [...new Set(participants.map((item) => item.avatar_path).filter(Boolean))];
+        if (avatarPaths.length) {
+          const { data: signedAvatars, error: avatarError } = await client
+            .storage
+            .from(avatarBucket)
+            .createSignedUrls(avatarPaths, 3600);
+          if (avatarError) {
+            renderParticipants();
+            showMessage(adminMessage, `資料已載入，但頭像讀取失敗：${avatarError.message}`, "error");
+            return;
+          }
+          (signedAvatars || []).forEach((item) => {
+            if (item.path && item.signedUrl) avatarUrls.set(item.path, item.signedUrl);
+          });
+        }
+        renderParticipants();
+        showMessage(adminMessage, `目前共 ${participants.length} 位參賽者。`, "success");
+      } catch (error) {
+        showMessage(adminMessage, `讀取失敗：${error.message || error}`, "error");
+        return;
+      }
+    }
+
+    function beginEdit(participant) {
+      editingId = participant.id;
+      displayNameInput.value = participant.display_name;
+      starCountInput.value = participant.star_count ?? 0;
+      winsInput.value = participant.wins ?? 0;
+      lossesInput.value = participant.losses ?? 0;
+      updateRecordSummary();
+      selectedAvatarFile = null;
+      avatarInput.value = "";
+      clearAvatarPreview();
+      const avatarUrl = avatarUrls.get(participant.avatar_path);
+      if (avatarUrl) setAvatarPreview(avatarUrl);
+      saveButton.textContent = "儲存修改";
+      cancelEditButton.hidden = false;
+      displayNameInput.focus();
+      showMessage(adminMessage, `正在編輯「${participant.display_name}」。`);
+    }
+
+    function cancelEditing() {
+      editingId = null;
+      form.reset();
+      selectedAvatarFile = null;
+      clearAvatarPreview();
+      saveButton.textContent = "新增參賽者";
+      cancelEditButton.hidden = true;
+      updateRecordSummary();
+    }
+
+    function updateRecordSummary() {
+      const wins = Number.parseInt(winsInput.value, 10) || 0;
+      const losses = Number.parseInt(lossesInput.value, 10) || 0;
+      const totalMatches = wins + losses;
+      const winRate = totalMatches ? Math.round((wins / totalMatches) * 100) : 0;
+      totalMatchesOutput.textContent = String(totalMatches);
+      winRateOutput.textContent = `${winRate}%`;
+    }
+
+    [winsInput, lossesInput].forEach((input) => {
+      input.addEventListener("input", updateRecordSummary);
+    });
+
+    async function toggleActive(participant) {
+      try {
+        const { error } = await client
+          .from("participants")
+          .update({ is_active: !participant.is_active })
+          .eq("id", participant.id);
+        if (error) {
+          showMessage(adminMessage, `更新失敗：${error.message}`, "error");
+          return;
+        }
+        await loadParticipants();
+      } catch (error) {
+        showMessage(adminMessage, `更新失敗：${error.message || error}`, "error");
+      }
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      showMessage(loginMessage, "正在登入…");
+      loginButton.disabled = true;
+      try {
+        const { data, error } = await client.auth.signInWithPassword({
+          email: document.getElementById("email").value.trim(),
+          password: document.getElementById("password").value,
+        });
+        if (error) {
+          showMessage(loginMessage, `登入失敗：${error.message}`, "error");
+          return;
+        }
+        document.getElementById("password").value = "";
+        showMessage(loginMessage, "");
+        await setSession(data.session);
+      } catch (error) {
+        showMessage(loginMessage, `登入失敗：${error.message || error}`, "error");
+      } finally {
+        loginButton.disabled = false;
+      }
+    });
+
+    document.getElementById("logoutButton").addEventListener("click", async () => {
+      try {
+        const { error } = await client.auth.signOut();
+        if (error) showMessage(adminMessage, `登出失敗：${error.message}`, "error");
+      } catch (error) {
+        showMessage(adminMessage, `登出失敗：${error.message || error}`, "error");
+      }
+    });
+
+    cancelEditButton.addEventListener("click", cancelEditing);
+
+    avatarInput.addEventListener("change", () => {
+      const file = avatarInput.files && avatarInput.files[0];
+      if (!file) {
+        selectedAvatarFile = null;
+        return;
+      }
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+      if (!allowedTypes.includes(file.type)) {
+        avatarInput.value = "";
+        selectedAvatarFile = null;
+        showMessage(adminMessage, "頭像請使用 JPG、PNG 或 WebP 圖片。", "error");
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        avatarInput.value = "";
+        selectedAvatarFile = null;
+        showMessage(adminMessage, "頭像檔案不可大於 5 MB。", "error");
+        return;
+      }
+      selectedAvatarFile = file;
+      setAvatarPreview(URL.createObjectURL(file), true);
+      showMessage(adminMessage, "頭像已選取，儲存資料時會一併上傳。", "success");
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = displayNameInput.value.trim();
+      if (!name) {
+        showMessage(adminMessage, "請輸入參賽者姓名。", "error");
+        return;
+      }
+      const statisticInputs = [starCountInput, winsInput, lossesInput];
+      const stats = statisticInputs.map((input) => Number(input.value));
+      if (stats.some((value) => !Number.isSafeInteger(value) || value < 0 || value > 2147483647)) {
+        showMessage(adminMessage, "星星數與勝敗場請輸入 0 到 2,147,483,647 的整數。", "error");
+        return;
+      }
+      saveButton.disabled = true;
+      showMessage(adminMessage, editingId ? "正在儲存修改…" : "正在新增參賽者…");
+      try {
+        const profile = {
+          display_name: name,
+          star_count: stats[0],
+          wins: stats[1],
+          losses: stats[2],
+        };
+        let participantId = editingId;
+        if (editingId) {
+          const { error } = await client.from("participants").update(profile).eq("id", editingId);
+          if (error) throw error;
+        } else {
+          const { data, error } = await client.from("participants").insert(profile).select("id").single();
+          if (error) throw error;
+          participantId = data.id;
+          editingId = participantId;
+          saveButton.textContent = "儲存修改";
+          cancelEditButton.hidden = false;
+        }
+
+        if (selectedAvatarFile) {
+          const avatarPath = `participants/${participantId}/avatar`;
+          const file = selectedAvatarFile;
+          const { error: uploadError } = await client.storage
+            .from(avatarBucket)
+            .upload(avatarPath, file, {
+              cacheControl: "3600",
+              contentType: file.type,
+              upsert: true,
+            });
+          if (uploadError) {
+            await loadParticipants();
+            showMessage(adminMessage, `資料已儲存，但頭像上傳失敗：${uploadError.message}`, "error");
+            return;
+          }
+          const { error: pathError } = await client
+            .from("participants")
+            .update({ avatar_path: avatarPath })
+            .eq("id", participantId);
+          if (pathError) {
+            await loadParticipants();
+            showMessage(adminMessage, `頭像已上傳，但資料更新失敗：${pathError.message}`, "error");
+            return;
+          }
+        }
+
+        cancelEditing();
+        await loadParticipants();
+        showMessage(adminMessage, "參賽者資料已儲存。", "success");
+      } catch (error) {
+        showMessage(adminMessage, `儲存失敗：${error.message || error}`, "error");
+      } finally {
+        saveButton.disabled = false;
+      }
+    });
+
+    const config = window.SUPABASE_CONFIG || {};
+    const publicKey = config.publishableKey || config.anonKey || "";
+    if (!config.url || !publicKey) {
+      setupNotice.hidden = false;
+    } else if (!window.supabase || !window.supabase.createClient) {
+      showMessage(document.getElementById("setupMessage"), "Supabase 用戶端載入失敗，請確認網路連線後重新整理。", "error");
+      setupNotice.hidden = false;
+    } else {
+      client = window.supabase.createClient(config.url, publicKey);
+      client.auth.onAuthStateChange((_event, session) => {
+        setTimeout(() => { void setSession(session); }, 0);
+      });
+      client.auth.getSession().then(({ data, error }) => {
+        if (error) {
+          loginPanel.hidden = false;
+          showMessage(loginMessage, `登入狀態讀取失敗：${error.message}`, "error");
+          return;
+        }
+        void setSession(data.session);
+      }).catch((error) => {
+        loginPanel.hidden = false;
+        showMessage(loginMessage, `連線失敗：${error.message || error}`, "error");
+      });
+    }
+  </script>
+</body>
+</html>
