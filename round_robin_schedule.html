@@ -346,6 +346,12 @@
       placeholder.value = "";
       if (participantRosterState === "loading") {
         placeholder.textContent = "載入參賽者名單中…";
+      } else if (participantRosterState === "config-error") {
+        placeholder.textContent = "找不到 Supabase 設定檔";
+      } else if (participantRosterState === "client-error") {
+        placeholder.textContent = "Supabase 用戶端未載入";
+      } else if (participantRosterState === "read-error") {
+        placeholder.textContent = "名單讀取失敗，請手動輸入";
       } else if (participantRosterState === "error") {
         placeholder.textContent = "名單讀取失敗，請手動輸入";
       } else {
@@ -372,10 +378,16 @@
       const hint = document.getElementById("participantRosterHint");
       const config = window.SUPABASE_CONFIG || {};
       const publicKey = config.publishableKey || config.anonKey || "";
-      if (!config.url || !publicKey || !window.supabase || !window.supabase.createClient) {
-        participantRosterState = "error";
+      if (!config.url || !publicKey) {
+        participantRosterState = "config-error";
         refreshParticipantSelects();
-        hint.textContent = "參賽者名單尚未連線；仍可手動輸入名稱。";
+        hint.textContent = "找不到 Supabase 設定；請確認 supabase-config.js 已部署在賽程頁旁邊。";
+        return;
+      }
+      if (!window.supabase || !window.supabase.createClient) {
+        participantRosterState = "client-error";
+        refreshParticipantSelects();
+        hint.textContent = "Supabase 用戶端程式未載入；請檢查網路是否可連到 jsDelivr。";
         return;
       }
       try {
@@ -393,9 +405,9 @@
           ? `已載入 ${participantNames.length} 位參賽者；可下拉選擇或手動輸入。`
           : "目前沒有啟用中的參賽者；仍可手動輸入名稱。";
       } catch (error) {
-        participantRosterState = "error";
+        participantRosterState = "read-error";
         refreshParticipantSelects();
-        hint.textContent = "參賽者名單載入失敗；仍可手動輸入名稱。請確認 Supabase 權限設定。";
+        hint.textContent = `參賽者名單讀取失敗；請確認 Supabase 權限或遷移設定。${error.message || ""}`;
       }
     }
 
