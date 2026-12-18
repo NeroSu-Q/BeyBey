@@ -213,9 +213,11 @@
       <div class="row">
         <label for="playerCount">參賽人數</label>
         <input id="playerCount" type="number" min="2" max="64" value="4" />
+        <label for="betPerPlayer">每人下注星星數</label>
+        <input id="betPerPlayer" type="number" min="1" max="2147483647" step="1" value="1" />
         <button id="buildNamesBtn" class="btn primary">下一步：輸入名字</button>
       </div>
-      <div class="hint">支援 2-64 人。奇數人會自動加入「輪空」。</div>
+      <div class="hint">支援 2-64 人，奇數人會自動加入「輪空」。全員下注相同數量，先從各自星星扣除，再把總獎池依名次權重 N:(N-1):…:1 比例分配；餘額不足時無法結算。</div>
     </section>
 
     <section class="step hidden" id="step2">
@@ -256,6 +258,7 @@
     const tournamentKey = "offline-tournament-v1";
     let participantNames = [];
     let participantRosterState = "loading";
+    const betPerPlayerInput = document.getElementById("betPerPlayer");
     let supabaseClient = null;
     let settlingTournamentId = null;
     const settlementAttempts = new Set();
@@ -687,7 +690,7 @@
         }
       });
 
-      const playerCount = (tournamentState.players || []).length;
+      const betPerPlayer = Number(tournamentState.betPerPlayer) || 1;
       const players = rows.map((row, index) => {
         const placement = Number(row.placement || row.baseRank) || index + 1;
         const record = records.get(row.player) || { wins: 0, losses: 0 };
@@ -696,10 +699,10 @@
           placement,
           wins_added: record.wins,
           losses_added: record.losses,
-          stars_awarded: playerCount - placement + 1,
         };
       });
       return {
+        bet_per_player: betPerPlayer,
         players,
         matches: matches.map((result) => ({
           match_id: result.id,
@@ -748,11 +751,14 @@
         if (error) throw error;
 
         const settlementPlayers = data && Array.isArray(data.players) ? data.players : [];
+        if (data && data.already_settled && settlementPlayers[0] && settlementPlayers[0].bet_per_player) {
+          betPerPlayerInput.value = String(settlementPlayers[0].bet_per_player);
+        }
         tournamentState.cloudSettled = true;
         tournamentState.settlementSummary = settlementPlayers;
         saveTournament(tournamentState);
         const awards = settlementPlayers
-          .map((player) => `${player.display_name} +${player.stars_awarded}★（共 ${player.stars_after}）`)
+          .map((player) => `${player.display_name} 分得 ${player.stars_won}★（淨 ${player.net_change > 0 ? "+" : ""}${player.net_change}，共 ${player.stars_after}）`)
           .join("、");
         const addedNames = settlementPlayers.filter((player) => player.created).map((player) => player.display_name);
         const addedText = addedNames.length ? ` 新加入名單：${addedNames.join("、")}。` : "";
@@ -761,7 +767,8 @@
           : `賽後戰績與星星變化已保存至伺服器。${addedText}${awards ? ` 星星變化：${awards}` : ""}`;
         await loadParticipantNames();
       } catch (error) {
-        status.textContent = `賽後結算失敗：${error.message || error}`;
+        status.textContent = `賽後結算失敗：${error.message || error} 若下注超過任一選手現有星星，請調低下注數後重試。`;
+        betPerPlayerInput.disabled = false;
         loginLink.classList.remove("hidden");
         retryButton.classList.remove("hidden");
       } finally {
@@ -772,7 +779,7 @@
     function buildStandingsTable(rows, showStarAwards = false) {
       const table = document.createElement("table");
       const headers = ["排名", "選手", "積分", "總分", "失分", "分差", "勝/和/敗"];
-      if (showStarAwards) headers.push("本次星星");
+      if (showStarAwards) headers.push("下注／分得／淨變化");
       const thead = document.createElement("thead");
       const headerRow = document.createElement("tr");
       headers.forEach((label) => {
@@ -783,6 +790,8 @@
       thead.appendChild(headerRow);
       table.appendChild(thead);
       const tbody = document.createElement("tbody");
+      const bet = Number(betPerPlayerInput.value) || 1;
+      const awards = showStarAwards ? allocateStarPot(rows, bet) : [];
       let lastPoints = null;
       let lastRank = 0;
       rows.forEach((r, idx) => {
@@ -792,8 +801,9 @@
         const tr = document.createElement("tr");
         const cells = [rank, r.player, r.points, r.totalScore, r.againstScore, r.diff, `${r.win}/${r.draw}/${r.lose}`];
         if (showStarAwards) {
-          const awardRank = Number(r.placement || r.baseRank) || idx + 1;
-          cells.push(`+${rows.length - awardRank + 1}★`);
+          const payout = awards[idx] || 0;
+          const net = payout - bet;
+          cells.push(`下注 ${bet}・分得 ${payout}・淨 ${net > 0 ? "+" : ""}${net}★`);
         }
         cells.forEach((value) => {
           const td = document.createElement("td");
@@ -804,6 +814,28 @@
       });
       table.appendChild(tbody);
       return table;
+    }
+
+    function allocateStarPot(rows, betPerPlayer) {
+      const count = rows.length;
+      const totalPot = count * betPerPlayer;
+      const ranked = rows.map((row, index) => {
+        const placement = Number(row.placement || row.baseRank) || index + 1;
+        const weight = count - placement + 1;
+        return { index, weight, numerator: totalPot * weight, payout: 0, remainder: 0 };
+      });
+      const totalWeight = ranked.reduce((sum, row) => sum + row.weight, 0);
+      if (!totalWeight) return rows.map(() => 0);
+      let allocated = 0;
+      ranked.forEach((row) => {
+        row.payout = Math.floor(row.numerator / totalWeight);
+        row.remainder = row.numerator % totalWeight;
+        allocated += row.payout;
+      });
+      const remainderOrder = ranked.slice().sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+      const left = totalPot - allocated;
+      for (let i = 0; i < left; i += 1) remainderOrder[i].payout += 1;
+      return ranked.sort((a, b) => a.index - b.index).map((row) => row.payout);
     }
 
     function renderStandings(players, tournamentState, allDone) {
@@ -831,7 +863,7 @@
       host.classList.remove("hidden");
       if (tournamentState && tournamentState.cloudSettled) {
         const awards = (tournamentState.settlementSummary || [])
-          .map((player) => `${player.display_name} +${player.stars_awarded}★（共 ${player.stars_after}）`)
+          .map((player) => `${player.display_name} 分得 ${player.stars_won}★（淨 ${player.net_change > 0 ? "+" : ""}${player.net_change}，共 ${player.stars_after}）`)
           .join("、");
         status.textContent = `賽後戰績與星星變化已同步至伺服器。${awards ? ` 星星紀錄：${awards}` : ""}`;
         loginLink.classList.add("hidden");
@@ -863,6 +895,8 @@
     function renderSchedule(names, schedule, tournamentState = null) {
       if (tournamentState) {
         ensureTournamentId(tournamentState);
+        betPerPlayerInput.value = String(Number(tournamentState.betPerPlayer) || 1);
+        betPerPlayerInput.disabled = true;
         createTieBreakMatches(tournamentState);
         schedule.rounds = tournamentState.rounds;
       }
@@ -887,6 +921,8 @@
         `<span class="badge">參賽人數：${names.length}</span>`,
         `<span class="badge">總輪數：${schedule.rounds.length}</span>`,
         `<span class="badge">總場次：${flat.length}</span>`,
+        `<span class="badge">每人下注：${Number(tournamentState && tournamentState.betPerPlayer) || 1}★</span>`,
+        `<span class="badge">總獎池：${names.length * (Number(tournamentState && tournamentState.betPerPlayer) || 1)}★</span>`,
         `<span class="badge">目前場次：${Math.min(currentIndex + 1, Math.max(flat.length, 1))}/${Math.max(flat.length, 1)}</span>`,
         schedule.hasBye ? '<span class="badge">含輪空機制</span>' : ""
       ].join(" ");
@@ -990,11 +1026,16 @@
         alert("請輸入 2 到 64 之間的人數。");
         return;
       }
+      const betPerPlayer = Number(betPerPlayerInput.value);
+      if (!isWholeNumber(betPerPlayer) || betPerPlayer < 1 || betPerPlayer > 2147483647) {
+        alert("每人下注數請輸入 1 到 2,147,483,647 的整數。");
+        return;
+      }
 
       createNameInputs(count);
       showStep(true, false);
 
-      saveData({ count, names: [] });
+      saveData({ count, names: [], betPerPlayer });
     });
 
     document.getElementById("generateBtn").addEventListener("click", () => {
@@ -1005,10 +1046,16 @@
         alert("參賽者名稱不可重複，請確認下拉選單或手動輸入的名稱。");
         return;
       }
+      const betPerPlayer = Number(betPerPlayerInput.value);
+      if (!isWholeNumber(betPerPlayer) || betPerPlayer < 1 || betPerPlayer > 2147483647) {
+        alert("每人下注數請輸入 1 到 2,147,483,647 的整數。");
+        return;
+      }
       const schedule = buildRoundRobin(names);
       const tournament = {
         tournamentId: createUuid(),
         createdAt: new Date().toISOString(),
+        betPerPlayer,
         players: names,
         rounds: schedule.rounds,
         currentMatchIndex: 0,
@@ -1017,17 +1064,27 @@
       saveTournament(tournament);
       renderSchedule(names, schedule, tournament);
       showStep(true, true);
-      saveData({ count, names });
+      saveData({ count, names, betPerPlayer });
     });
 
     document.getElementById("retrySettlementButton").addEventListener("click", () => {
       const tournamentState = loadTournament();
       if (!tournamentState || !Array.isArray(tournamentState.players)) return;
+      const betPerPlayer = Number(betPerPlayerInput.value);
+      if (!isWholeNumber(betPerPlayer) || betPerPlayer < 1 || betPerPlayer > 2147483647) {
+        alert("每人下注數請輸入 1 到 2,147,483,647 的整數。");
+        return;
+      }
+      tournamentState.betPerPlayer = betPerPlayer;
+      betPerPlayerInput.disabled = true;
+      saveTournament(tournamentState);
       const rows = computeStandings(
         tournamentState.players,
         tournamentState.results || {},
         tournamentState.placements || null
       );
+      const standingsTable = document.getElementById("standingsTable");
+      standingsTable.replaceChildren(buildStandingsTable(rows, true));
       void settleCompletedTournament(tournamentState, rows, true);
     });
 
@@ -1044,6 +1101,8 @@
       localStorage.removeItem(draftKey);
       localStorage.removeItem(tournamentKey);
       document.getElementById("playerCount").value = "4";
+      betPerPlayerInput.value = "1";
+      betPerPlayerInput.disabled = false;
       document.getElementById("nameInputs").innerHTML = "";
       document.getElementById("meta").innerHTML = "";
       document.getElementById("rounds").innerHTML = "";
@@ -1055,6 +1114,10 @@
     const saved = loadData();
     if (saved && isWholeNumber(saved.count) && saved.count >= 2 && saved.count <= 64) {
       document.getElementById("playerCount").value = String(saved.count);
+      if (Number.isSafeInteger(saved.betPerPlayer) && saved.betPerPlayer >= 1) {
+        betPerPlayerInput.value = String(saved.betPerPlayer);
+      }
+      betPerPlayerInput.disabled = false;
       createNameInputs(saved.count, saved.names || []);
       showStep(true, false);
     }
@@ -1063,6 +1126,7 @@
     if (tournament && Array.isArray(tournament.players) && Array.isArray(tournament.rounds)) {
       const names = tournament.players;
       document.getElementById("playerCount").value = String(names.length);
+      betPerPlayerInput.value = String(Number(tournament.betPerPlayer) || 1);
       createNameInputs(names.length, names);
       const hasBye = names.length % 2 === 1;
       renderSchedule(names, { rounds: tournament.rounds, hasBye }, tournament);
