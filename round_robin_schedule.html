@@ -197,6 +197,112 @@
       font-size: 24px;
       color: #d7e3ff;
     }
+
+    .top-three {
+      margin-bottom: 16px;
+      padding: 18px;
+      border: 1px solid #29384b;
+      border-radius: 12px;
+      background: linear-gradient(155deg, #172130, #0e141d);
+      overflow: hidden;
+    }
+
+    .top-three-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .top-three-header h3 { margin: 0; font-size: clamp(24px, 3vw, 36px); }
+    .top-three-kicker { margin-top: 5px; color: #aebbe0; font-size: 12px; font-weight: 900; letter-spacing: .22em; }
+    .top-three-done { color: var(--line); font-size: 14px; font-weight: 900; letter-spacing: .08em; text-align: right; }
+    .top-three-places {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-items: end;
+      gap: 18px;
+      padding: 34px 18px 8px;
+    }
+
+    .top-three-places.two-places { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; margin: 0 auto; }
+
+    .top-three-place { min-width: 0; text-align: center; }
+    .top-three-place.rank-1 { --medal: #ffdc55; --glow: #ffce36; }
+    .top-three-place.rank-2 { --medal: #c6d0df; --glow: #8fa4c8; }
+    .top-three-place.rank-3 { --medal: #d8955e; --glow: #c47a45; }
+    .top-three-avatar {
+      width: clamp(84px, 10vw, 132px);
+      aspect-ratio: 1;
+      margin: 0 auto -28px;
+      padding: 5px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--medal), #152032 62%, var(--medal));
+      box-shadow: 0 0 24px color-mix(in srgb, var(--glow) 45%, transparent);
+      position: relative;
+      z-index: 1;
+    }
+
+    .top-three-avatar img, .top-three-avatar-fallback {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border: 3px solid #0d1420;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    .top-three-avatar-fallback {
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 33% 28%, #405b81, #142033 63%);
+      color: #d6e1ff;
+      font-size: clamp(38px, 5vw, 66px);
+      font-weight: 900;
+    }
+
+    .top-three-crown { height: 38px; color: var(--medal); font-size: 24px; line-height: 38px; text-shadow: 0 2px 10px var(--glow); }
+    .top-three-ribbon {
+      display: inline-block;
+      margin: 0 auto 8px;
+      padding: 7px 15px;
+      border: 1px solid color-mix(in srgb, var(--medal) 70%, #314158);
+      border-radius: 999px;
+      background: #111923;
+      color: var(--medal);
+      font-weight: 900;
+    }
+
+    .top-three-name { overflow-wrap: anywhere; font-size: clamp(22px, 2.8vw, 34px); font-weight: 900; }
+    .top-three-record { margin-top: 5px; color: #bec9dd; font-size: 13px; }
+    .top-three-base {
+      display: grid;
+      place-items: center;
+      margin-top: 18px;
+      border: 2px solid color-mix(in srgb, var(--medal) 72%, #2a3547);
+      border-bottom: 0;
+      background: linear-gradient(160deg, #172130, #0e141d);
+      color: color-mix(in srgb, var(--medal) 72%, #667389);
+      font-size: clamp(72px, 9vw, 112px);
+      line-height: 1;
+      font-weight: 1000;
+      text-shadow: 0 4px 14px #000;
+      box-shadow: inset 0 9px 26px color-mix(in srgb, var(--glow) 16%, transparent);
+    }
+
+    .top-three-place.rank-1 .top-three-base { height: 235px; }
+    .top-three-place.rank-2 .top-three-base { height: 185px; }
+    .top-three-place.rank-3 .top-three-base { height: 150px; }
+
+    @media (max-width: 700px) {
+      .top-three { padding: 12px; }
+      .top-three-places { gap: 7px; padding: 24px 0 4px; }
+      .top-three-avatar { width: clamp(62px, 19vw, 96px); padding: 3px; margin-bottom: -23px; }
+      .top-three-avatar img, .top-three-avatar-fallback { border-width: 2px; }
+      .top-three-crown { height: 32px; line-height: 32px; font-size: 18px; }
+      .top-three-ribbon { padding: 5px 7px; font-size: 12px; }
+      .top-three-name { font-size: clamp(18px, 5vw, 25px); }
+      .top-three-record { font-size: 10px; }
+      .top-three-base { margin-top: 12px; font-size: clamp(54px, 16vw, 76px); }
+      .top-three-place.rank-1 .top-three-base { height: 175px; }
+      .top-three-place.rank-2 .top-three-base { height: 135px; }
+      .top-three-place.rank-3 .top-three-base { height: 108px; }
+      .top-three-done { font-size: 11px; }
+    }
   </style>
 </head>
 <body>
@@ -240,6 +346,16 @@
       <h3 id="playoffTitle" class="phase-title hidden">複賽／名次賽</h3>
       <div id="playoffRounds" class="rounds"></div>
       <div id="standings" class="standings hidden">
+        <section id="topThreePodium" class="top-three hidden" aria-labelledby="topThreeTitle">
+          <div class="top-three-header">
+            <div>
+              <h3 id="topThreeTitle">本次聯賽前三名</h3>
+              <div class="top-three-kicker">TOP 3 · FINAL PODIUM</div>
+            </div>
+            <div id="topThreeDone" class="top-three-done"></div>
+          </div>
+          <div id="topThreePlaces" class="top-three-places"></div>
+        </section>
         <h3>最終積分榜</h3>
         <div id="standingsTable"></div>
         <div id="settlementStatus" class="hint" role="status" aria-live="polite"></div>
@@ -259,9 +375,15 @@
     let participantNames = [];
     let participantRosterState = "loading";
     const betPerPlayerInput = document.getElementById("betPerPlayer");
+    const participantAvatarBucket = "participant-avatars";
     let supabaseClient = null;
     let settlingTournamentId = null;
     const settlementAttempts = new Set();
+    let topThreeRows = [];
+    let participantAvatarUrlsByName = new Map();
+    let participantAvatarUserId = null;
+    let participantAvatarLoadGeneration = 0;
+    let participantAvatarAuthSubscription = null;
 
     function saveData(data) {
       localStorage.setItem(draftKey, JSON.stringify(data));
@@ -395,6 +517,7 @@
       }
       try {
         supabaseClient = supabaseClient || window.supabase.createClient(config.url, publicKey);
+        watchParticipantAvatarAuth();
         const { data, error } = await supabaseClient
           .from("participants")
           .select("display_name")
@@ -412,6 +535,162 @@
         refreshParticipantSelects();
         hint.textContent = `參賽者名單讀取失敗；請確認 Supabase 權限或遷移設定。${error.message || ""}`;
       }
+    }
+
+    function normalizeParticipantName(name) {
+      return String(name || "").normalize("NFKC").trim().toLocaleLowerCase("zh-Hant");
+    }
+
+    function watchParticipantAvatarAuth() {
+      if (!supabaseClient || participantAvatarAuthSubscription) return;
+      const { data } = supabaseClient.auth.onAuthStateChange((_event, session) => {
+        setTimeout(() => {
+          if (!session || !session.user) {
+            participantAvatarLoadGeneration += 1;
+            participantAvatarUserId = null;
+            participantAvatarUrlsByName = new Map();
+            renderTopThreeCards();
+          } else if (topThreeRows.length) {
+            void refreshTopThreeAvatars();
+          }
+        }, 0);
+      });
+      participantAvatarAuthSubscription = data.subscription;
+      supabaseClient.auth.getSession()
+        .then(({ data: sessionData, error }) => {
+          if (error) throw error;
+          if (topThreeRows.length) void refreshTopThreeAvatars(sessionData.session);
+        })
+        .catch((error) => console.warn("讀取參賽者頭像登入狀態失敗：", error));
+    }
+
+    async function refreshTopThreeAvatars(knownSession = undefined) {
+      if (!supabaseClient || !topThreeRows.length) return;
+      const generation = ++participantAvatarLoadGeneration;
+      try {
+        let session = knownSession;
+        if (session === undefined) {
+          const { data, error } = await supabaseClient.auth.getSession();
+          if (error) throw error;
+          session = data.session;
+        }
+        const userId = session && session.user ? session.user.id : null;
+        if (!userId) {
+          participantAvatarUserId = null;
+          participantAvatarUrlsByName = new Map();
+          renderTopThreeCards();
+          return;
+        }
+        if (participantAvatarUserId === userId && participantAvatarUrlsByName.size) return;
+
+        participantAvatarUserId = userId;
+        participantAvatarUrlsByName = new Map();
+        renderTopThreeCards();
+        const { data: participants, error } = await supabaseClient
+          .from("participants")
+          .select("display_name, avatar_path");
+        if (error) throw error;
+        if (generation !== participantAvatarLoadGeneration) return;
+
+        const paths = [...new Set((participants || []).map((participant) => participant.avatar_path).filter(Boolean))];
+        if (!paths.length) return;
+        const { data: signedAvatars, error: signedError } = await supabaseClient
+          .storage
+          .from(participantAvatarBucket)
+          .createSignedUrls(paths, 3600);
+        if (signedError) throw signedError;
+        if (generation !== participantAvatarLoadGeneration) return;
+
+        const urlsByPath = new Map((signedAvatars || [])
+          .filter((item) => item.path && item.signedUrl)
+          .map((item) => [item.path, item.signedUrl]));
+        participantAvatarUrlsByName = new Map();
+        (participants || []).forEach((participant) => {
+          const url = urlsByPath.get(participant.avatar_path);
+          const nameKey = normalizeParticipantName(participant.display_name);
+          if (url && nameKey) participantAvatarUrlsByName.set(nameKey, url);
+        });
+        renderTopThreeCards();
+      } catch (error) {
+        if (generation === participantAvatarLoadGeneration) {
+          participantAvatarUrlsByName = new Map();
+          renderTopThreeCards();
+          console.warn("參賽者頭像載入失敗：", error);
+        }
+      }
+    }
+
+    function renderTopThreeCards() {
+      const placesHost = document.getElementById("topThreePlaces");
+      if (!placesHost) return;
+      placesHost.replaceChildren();
+      placesHost.classList.toggle("two-places", topThreeRows.length === 2);
+      const podiumOrder = topThreeRows.length >= 3
+        ? [{ row: topThreeRows[1], rank: 2 }, { row: topThreeRows[0], rank: 1 }, { row: topThreeRows[2], rank: 3 }]
+        : topThreeRows.map((row, index) => ({ row, rank: topThreeRows.length - index }));
+
+      podiumOrder.forEach(({ row, rank }) => {
+        const place = document.createElement("article");
+        place.className = `top-three-place rank-${rank}`;
+
+        const avatar = document.createElement("div");
+        avatar.className = "top-three-avatar";
+        const nameKey = normalizeParticipantName(row.player);
+        const avatarUrl = participantAvatarUrlsByName.get(nameKey);
+        if (avatarUrl) {
+          const image = document.createElement("img");
+          image.src = avatarUrl;
+          image.alt = `${row.player} 頭像`;
+          image.loading = "lazy";
+          image.addEventListener("error", () => {
+            participantAvatarUrlsByName.delete(nameKey);
+            renderTopThreeCards();
+          }, { once: true });
+          avatar.appendChild(image);
+        } else {
+          const fallback = document.createElement("div");
+          fallback.className = "top-three-avatar-fallback";
+          fallback.textContent = Array.from(String(row.player || "?").trim())[0] || "?";
+          avatar.appendChild(fallback);
+        }
+
+        const crown = document.createElement("div");
+        crown.className = "top-three-crown";
+        crown.textContent = rank === 1 ? "✦　✦　✦" : "✦";
+        const ribbon = document.createElement("div");
+        ribbon.className = "top-three-ribbon";
+        ribbon.textContent = rank === 1 ? "🏆　冠軍" : rank === 2 ? "🥈　亞軍" : "🥉　季軍";
+        const name = document.createElement("div");
+        name.className = "top-three-name";
+        name.textContent = row.player;
+        const record = document.createElement("div");
+        record.className = "top-three-record";
+        record.textContent = `${row.win} 勝・${row.lose} 敗・${row.points} 積分`;
+        const base = document.createElement("div");
+        base.className = "top-three-base";
+        base.textContent = String(rank);
+
+        place.append(avatar, crown, ribbon, name, record, base);
+        placesHost.appendChild(place);
+      });
+    }
+
+    function renderTopThree(rows, tournamentState, allDone) {
+      const podium = document.getElementById("topThreePodium");
+      if (!allDone || !rows.length) {
+        podium.classList.add("hidden");
+        topThreeRows = [];
+        renderTopThreeCards();
+        return;
+      }
+
+      topThreeRows = rows.slice(0, 3);
+      const totalMatches = getFlatMatches((tournamentState && tournamentState.rounds) || []).length;
+      const completedMatches = Math.min(Number(tournamentState && tournamentState.currentMatchIndex) || 0, totalMatches);
+      document.getElementById("topThreeDone").textContent = `SCHEDULE DONE　${completedMatches}/${totalMatches}`;
+      podium.classList.remove("hidden");
+      renderTopThreeCards();
+      void refreshTopThreeAvatars();
     }
 
     function collectNames(count) {
@@ -871,6 +1150,7 @@
         status.textContent = "";
         loginLink.classList.add("hidden");
         retryButton.classList.add("hidden");
+        renderTopThree([], tournamentState, false);
         return;
       }
 
@@ -879,6 +1159,7 @@
         tournamentState && tournamentState.results ? tournamentState.results : {},
         tournamentState ? tournamentState.placements : null
       );
+      renderTopThree(rows, tournamentState, true);
       tableHost.innerHTML = "";
       tableHost.appendChild(buildStandingsTable(
         rows,
