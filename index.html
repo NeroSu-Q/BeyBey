@@ -239,6 +239,7 @@
     }
 
     .final-podium-grid.two-places { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 900px; margin: 0 auto; }
+    .final-podium-empty { grid-column: 1 / -1; margin: 50px auto; color: #c2cee6; text-align: center; font-size: 18px; }
     .final-podium-place { min-width: 0; text-align: center; }
     .final-podium-place.rank-1 { --medal: #ffdc55; --glow: #ffce36; }
     .final-podium-place.rank-2 { --medal: #c6d0df; --glow: #8fa4c8; }
@@ -1005,8 +1006,18 @@
       return flat;
     }
 
+    function getTournamentPlayers() {
+      if (!tournament) return [];
+      const fromSchedule = Array.isArray(tournament.players) ? tournament.players : [];
+      const fromMatches = getFlatMatches(tournament.rounds || []).flatMap((match) => [match.a, match.b]);
+      const fromResults = Object.values(tournament.results || {}).flatMap((result) => [result && result.a, result && result.b]);
+      return [...new Set([...fromSchedule, ...fromMatches, ...fromResults]
+        .map((player) => String(player || "").trim())
+        .filter(Boolean))];
+    }
+
     function getLeagueStandings() {
-      const players = tournament.players || [];
+      const players = getTournamentPlayers();
       const map = {};
       players.forEach((player) => {
         map[player] = { player, points: 0, totalScore: 0, againstScore: 0, wins: 0, losses: 0, draws: 0 };
@@ -1081,7 +1092,8 @@
       };
     }
 
-    function renderFinalPodiumCards(rows = []) {
+    function renderFinalPodiumCards(rows = null) {
+      if (!Array.isArray(rows)) rows = getFinishedTournamentSummary()?.rows || [];
       const placesHost = document.getElementById("finalPodiumPlaces");
       if (!placesHost) return;
       placesHost.replaceChildren();
@@ -1145,7 +1157,7 @@
       if (!dialog || !reopenButton) return;
 
       const summary = getFinishedTournamentSummary();
-      if (!summary || !summary.rows.length) {
+      if (!summary) {
         if (dialog.open) dialog.close();
         reopenButton.hidden = true;
         dismissedTournamentSummaryId = null;
@@ -1154,7 +1166,16 @@
 
       reopenButton.hidden = false;
       document.getElementById("tournamentSummaryDone").textContent = `SCHEDULE DONE　${summary.totalMatches}/${summary.totalMatches}`;
-      renderFinalPodiumCards(summary.rows);
+      if (summary.rows.length) {
+        renderFinalPodiumCards(summary.rows);
+      } else {
+        const placesHost = document.getElementById("finalPodiumPlaces");
+        placesHost.replaceChildren();
+        const message = document.createElement("p");
+        message.className = "final-podium-empty";
+        message.textContent = "賽程已完成，但找不到參賽者名次資料。請重新載入頁面後再查看。";
+        placesHost.appendChild(message);
+      }
       if (!dialog.open && dismissedTournamentSummaryId !== summary.id) dialog.showModal();
     }
 
