@@ -248,6 +248,7 @@
     const draftKey = "offline-round-robin-v1";
     const tournamentKey = "offline-tournament-v1";
     let participantNames = [];
+    let participantRosterState = "loading";
 
     function saveData(data) {
       localStorage.setItem(draftKey, JSON.stringify(data));
@@ -316,7 +317,13 @@
       select.replaceChildren();
       const placeholder = document.createElement("option");
       placeholder.value = "";
-      placeholder.textContent = participantNames.length ? "選擇已登錄參賽者" : "目前沒有可選參賽者";
+      if (participantRosterState === "loading") {
+        placeholder.textContent = "載入參賽者名單中…";
+      } else if (participantRosterState === "error") {
+        placeholder.textContent = "名單讀取失敗，請手動輸入";
+      } else {
+        placeholder.textContent = participantNames.length ? "選擇已登錄參賽者" : "沒有啟用中的參賽者";
+      }
       select.appendChild(placeholder);
       participantNames.forEach((name) => {
         const option = document.createElement("option");
@@ -339,6 +346,8 @@
       const config = window.SUPABASE_CONFIG || {};
       const publicKey = config.publishableKey || config.anonKey || "";
       if (!config.url || !publicKey || !window.supabase || !window.supabase.createClient) {
+        participantRosterState = "error";
+        refreshParticipantSelects();
         hint.textContent = "參賽者名單尚未連線；仍可手動輸入名稱。";
         return;
       }
@@ -351,11 +360,14 @@
           .order("display_name", { ascending: true });
         if (error) throw error;
         participantNames = [...new Set((data || []).map((row) => row.display_name).filter(Boolean))];
+        participantRosterState = "loaded";
         refreshParticipantSelects();
         hint.textContent = participantNames.length
           ? `已載入 ${participantNames.length} 位參賽者；可下拉選擇或手動輸入。`
           : "目前沒有啟用中的參賽者；仍可手動輸入名稱。";
       } catch (error) {
+        participantRosterState = "error";
+        refreshParticipantSelects();
         hint.textContent = "參賽者名單載入失敗；仍可手動輸入名稱。請確認 Supabase 權限設定。";
       }
     }
