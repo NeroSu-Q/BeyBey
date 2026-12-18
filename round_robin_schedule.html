@@ -217,7 +217,7 @@
         <input id="betPerPlayer" type="number" min="1" max="2147483647" step="1" value="1" />
         <button id="buildNamesBtn" class="btn primary">下一步：輸入名字</button>
       </div>
-      <div class="hint">支援 2-64 人，奇數人會自動加入「輪空」。全員下注相同數量，先從各自星星扣除，再把總獎池依名次權重 N:(N-1):…:1 比例分配；餘額不足時無法結算。</div>
+      <div class="hint">支援 2-64 人，奇數人會自動加入「輪空」。全員下注相同數量，先從各自星星扣除，再把總獎池依名次權重 N:(N-1):…:1 比例分配；每位參賽者另獲 +1★ 參加獎（額外發放）。</div>
     </section>
 
     <section class="step hidden" id="step2">
@@ -744,7 +744,7 @@
         }
 
         const payload = createSettlementPayload(tournamentState, rows);
-        const { data, error } = await supabaseClient.rpc("settle_tournament", {
+        const { data, error } = await supabaseClient.rpc("settle_tournament_with_bonus", {
           p_tournament_id: tournamentId,
           p_payload: payload,
         });
@@ -758,16 +758,29 @@
         tournamentState.settlementSummary = settlementPlayers;
         saveTournament(tournamentState);
         const awards = settlementPlayers
-          .map((player) => `${player.display_name} 分得 ${player.stars_won}★（淨 ${player.net_change > 0 ? "+" : ""}${player.net_change}，共 ${player.stars_after}）`)
+          .map((player) => `${player.display_name} 獎池 ${player.stars_won}★＋參加獎 ${player.participation_bonus || 0}★（淨 ${player.net_change > 0 ? "+" : ""}${player.net_change}，共 ${player.stars_after}）`)
           .join("、");
+        const settledRows = computeStandings(
+          tournamentState.players,
+          tournamentState.results || {},
+          tournamentState.placements || null
+        );
+        document.getElementById("standingsTable").replaceChildren(
+          buildStandingsTable(settledRows, true, settlementPlayers)
+        );
         const addedNames = settlementPlayers.filter((player) => player.created).map((player) => player.display_name);
         const addedText = addedNames.length ? ` 新加入名單：${addedNames.join("、")}。` : "";
+        const participationBonus = Number(settlementPlayers[0]?.participation_bonus) || 0;
+        const bonusText = participationBonus ? ` 每位參賽者另獲 +${participationBonus}★ 參加獎。` : "";
         status.textContent = data && data.already_settled
-          ? `本場比賽已結算過，未重複加算。${awards ? ` 星星紀錄：${awards}` : ""}`
-          : `賽後戰績與星星變化已保存至伺服器。${addedText}${awards ? ` 星星變化：${awards}` : ""}`;
+          ? `本場比賽已結算過，未重複加算。${bonusText}${awards ? ` 星星紀錄：${awards}` : ""}`
+          : `賽後戰績與星星變化已保存至伺服器。${addedText}${bonusText}${awards ? ` 星星變化：${awards}` : ""}`;
         await loadParticipantNames();
       } catch (error) {
-        status.textContent = `賽後結算失敗：${error.message || error} 若下注超過任一選手現有星星，請調低下注數後重試。`;
+        const missingBonusFunction = error.code === "PGRST202" || String(error.message || error).includes("settle_tournament_with_bonus");
+        status.textContent = missingBonusFunction
+          ? "Supabase 尚未啟用 +1★ 參加獎。請先執行 supabase/tournament-participation-bonus-migration.sql，再重試賽後結算。"
+          : `賽後結算失敗：${error.message || error} 若下注超過任一選手現有星星，請調低下注數後重試。`;
         betPerPlayerInput.disabled = false;
         loginLink.classList.remove("hidden");
         retryButton.classList.remove("hidden");
@@ -776,10 +789,10 @@
       }
     }
 
-    function buildStandingsTable(rows, showStarAwards = false) {
+    function buildStandingsTable(rows, showStarAwards = false, settlementSummary = null) {
       const table = document.createElement("table");
       const headers = ["排名", "選手", "積分", "總分", "失分", "分差", "勝/和/敗"];
-      if (showStarAwards) headers.push("下注／分得／淨變化");
+      if (showStarAwards) headers.push("下注／獎池分得／參加獎／淨變化");
       const thead = document.createElement("thead");
       const headerRow = document.createElement("tr");
       headers.forEach((label) => {
@@ -791,7 +804,12 @@
       table.appendChild(thead);
       const tbody = document.createElement("tbody");
       const bet = Number(betPerPlayerInput.value) || 1;
-      const awards = showStarAwards ? allocateStarPot(rows, bet) : [];
+      const hasSettlementSummary = Array.isArray(settlementSummary);
+      const settlementByName = hasSettlementSummary
+        ? new Map(settlementSummary.map((player) => [player.display_name.normalize("NFKC").trim().toLocaleLowerCase("zh-Hant"), player]))
+        : null;
+      const participationBonus = hasSettlementSummary ? 0 : 1;
+      const awards = showStarAwards && !hasSettlementSummary ? allocateStarPot(rows, bet) : [];
       let lastPoints = null;
       let lastRank = 0;
       rows.forEach((r, idx) => {
@@ -801,9 +819,12 @@
         const tr = document.createElement("tr");
         const cells = [rank, r.player, r.points, r.totalScore, r.againstScore, r.diff, `${r.win}/${r.draw}/${r.lose}`];
         if (showStarAwards) {
-          const payout = awards[idx] || 0;
-          const net = payout - bet;
-          cells.push(`下注 ${bet}・分得 ${payout}・淨 ${net > 0 ? "+" : ""}${net}★`);
+          const key = r.player.normalize("NFKC").trim().toLocaleLowerCase("zh-Hant");
+          const settlement = settlementByName ? settlementByName.get(key) : null;
+          const payout = settlement ? Number(settlement.stars_won) || 0 : (awards[idx] || 0);
+          const bonus = settlement ? Number(settlement.participation_bonus) || 0 : participationBonus;
+          const net = settlement ? Number(settlement.net_change) || 0 : payout - bet + participationBonus;
+          cells.push(`下注 ${settlement?.bet_per_player ?? bet}・獎池 ${payout}・參加獎 +${bonus}・淨 ${net > 0 ? "+" : ""}${net}★`);
         }
         cells.forEach((value) => {
           const td = document.createElement("td");
@@ -859,11 +880,15 @@
         tournamentState ? tournamentState.placements : null
       );
       tableHost.innerHTML = "";
-      tableHost.appendChild(buildStandingsTable(rows, true));
+      tableHost.appendChild(buildStandingsTable(
+        rows,
+        true,
+        tournamentState && tournamentState.cloudSettled ? tournamentState.settlementSummary : null
+      ));
       host.classList.remove("hidden");
       if (tournamentState && tournamentState.cloudSettled) {
         const awards = (tournamentState.settlementSummary || [])
-          .map((player) => `${player.display_name} 分得 ${player.stars_won}★（淨 ${player.net_change > 0 ? "+" : ""}${player.net_change}，共 ${player.stars_after}）`)
+          .map((player) => `${player.display_name} 獎池 ${player.stars_won}★＋參加獎 ${player.participation_bonus || 0}★（淨 ${player.net_change > 0 ? "+" : ""}${player.net_change}，共 ${player.stars_after}）`)
           .join("、");
         status.textContent = `賽後戰績與星星變化已同步至伺服器。${awards ? ` 星星紀錄：${awards}` : ""}`;
         loginLink.classList.add("hidden");
@@ -923,6 +948,7 @@
         `<span class="badge">總場次：${flat.length}</span>`,
         `<span class="badge">每人下注：${Number(tournamentState && tournamentState.betPerPlayer) || 1}★</span>`,
         `<span class="badge">總獎池：${names.length * (Number(tournamentState && tournamentState.betPerPlayer) || 1)}★</span>`,
+        `<span class="badge">參加獎：每人 +1★（共額外發放 ${names.length}★）</span>`,
         `<span class="badge">目前場次：${Math.min(currentIndex + 1, Math.max(flat.length, 1))}/${Math.max(flat.length, 1)}</span>`,
         schedule.hasBye ? '<span class="badge">含輪空機制</span>' : ""
       ].join(" ");
