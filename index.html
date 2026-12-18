@@ -170,7 +170,9 @@
       padding: 7px 14px;
       font-size: 16px;
       font-weight: 800;
+      font-family: inherit;
       text-decoration: none;
+      cursor: pointer;
     }
 
     .participants-link:hover,
@@ -178,6 +180,147 @@
       border-color: var(--line);
       color: var(--line);
       outline: none;
+    }
+
+    .summary-reopen[hidden] { display: none; }
+
+    .tournament-summary-dialog {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      max-width: none;
+      height: 100vh;
+      max-height: none;
+      margin: auto;
+      padding: clamp(10px, 2.5vw, 32px);
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .tournament-summary-dialog[open] { display: grid; place-items: center; }
+    .tournament-summary-dialog::backdrop { background: rgba(4, 8, 14, .58); backdrop-filter: blur(3px); }
+
+    .tournament-summary-panel {
+      width: min(1420px, 96vw);
+      max-height: calc(100vh - 36px);
+      overflow: auto;
+      padding: clamp(16px, 2.2vw, 28px);
+      border: 1px solid #26374d;
+      border-radius: 12px;
+      background: linear-gradient(155deg, rgba(22, 32, 47, .98), rgba(12, 18, 28, .985));
+      box-shadow: 0 24px 90px rgba(0, 0, 0, .7), inset 0 1px rgba(255, 255, 255, .04);
+    }
+
+    .tournament-summary-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+    .tournament-summary-title { margin: 0; color: #d7e3ff; font-size: clamp(28px, 4vw, 46px); line-height: 1.15; }
+    .tournament-summary-kicker { margin-top: 6px; color: #aebbe0; font-size: 13px; font-weight: 900; letter-spacing: .2em; }
+    .tournament-summary-actions { display: flex; align-items: center; gap: 14px; }
+    .tournament-summary-done { color: var(--line); font-size: 15px; font-weight: 900; letter-spacing: .08em; white-space: nowrap; }
+    .tournament-summary-close {
+      border: 1px solid #40536d;
+      border-radius: 7px;
+      background: #111a27;
+      color: #dce6fa;
+      padding: 7px 12px;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tournament-summary-close:hover, .tournament-summary-close:focus-visible { border-color: var(--line); color: var(--line); outline: none; }
+
+    .final-podium-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-items: end;
+      gap: clamp(8px, 2vw, 28px);
+      padding: clamp(30px, 5vw, 58px) clamp(4px, 2vw, 28px) 0;
+    }
+
+    .final-podium-grid.two-places { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 900px; margin: 0 auto; }
+    .final-podium-place { min-width: 0; text-align: center; }
+    .final-podium-place.rank-1 { --medal: #ffdc55; --glow: #ffce36; }
+    .final-podium-place.rank-2 { --medal: #c6d0df; --glow: #8fa4c8; }
+    .final-podium-place.rank-3 { --medal: #d8955e; --glow: #c47a45; }
+    .final-podium-avatar {
+      width: clamp(76px, 10vw, 132px);
+      aspect-ratio: 1;
+      margin: 0 auto -27px;
+      padding: 5px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--medal), #152032 62%, var(--medal));
+      box-shadow: 0 0 28px color-mix(in srgb, var(--glow) 48%, transparent);
+      position: relative;
+      z-index: 1;
+    }
+    .final-podium-avatar img, .final-podium-avatar-fallback {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 3px solid #0d1420;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    .final-podium-avatar-fallback {
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 33% 28%, #405b81, #142033 63%);
+      color: #d6e1ff;
+      font-size: clamp(38px, 5vw, 66px);
+      font-weight: 900;
+    }
+    .final-podium-crown { height: 38px; color: var(--medal); font-size: 25px; line-height: 38px; text-shadow: 0 2px 10px var(--glow); }
+    .final-podium-ribbon {
+      display: inline-block;
+      margin: 0 auto 7px;
+      padding: 6px 15px;
+      border: 1px solid color-mix(in srgb, var(--medal) 70%, #314158);
+      border-radius: 999px;
+      background: #111923;
+      color: var(--medal);
+      font-weight: 900;
+    }
+    .final-podium-name { overflow-wrap: anywhere; font-size: clamp(22px, 3vw, 36px); font-weight: 900; }
+    .final-podium-record { margin-top: 6px; color: #bec9dd; font-size: clamp(12px, 1.2vw, 16px); }
+    .final-podium-base {
+      display: grid;
+      place-items: center;
+      margin-top: 16px;
+      border: 2px solid color-mix(in srgb, var(--medal) 72%, #2a3547);
+      border-bottom: 0;
+      background: linear-gradient(160deg, #172130, #0e141d);
+      color: color-mix(in srgb, var(--medal) 72%, #667389);
+      font-size: clamp(72px, 9vw, 118px);
+      line-height: 1;
+      font-weight: 1000;
+      text-shadow: 0 4px 14px #000;
+      box-shadow: inset 0 9px 26px color-mix(in srgb, var(--glow) 16%, transparent);
+    }
+    .final-podium-place.rank-1 .final-podium-base { height: clamp(155px, 21vh, 235px); }
+    .final-podium-place.rank-2 .final-podium-base { height: clamp(125px, 17vh, 185px); }
+    .final-podium-place.rank-3 .final-podium-base { height: clamp(105px, 14vh, 150px); }
+
+    @media (max-width: 700px) {
+      .tournament-summary-dialog { padding: 8px; }
+      .tournament-summary-panel { width: 100%; max-height: calc(100vh - 16px); padding: 14px 10px; }
+      .tournament-summary-header { align-items: center; gap: 8px; }
+      .tournament-summary-title { font-size: clamp(22px, 6vw, 32px); }
+      .tournament-summary-kicker { font-size: 9px; letter-spacing: .12em; }
+      .tournament-summary-actions { flex-direction: column-reverse; align-items: flex-end; gap: 7px; }
+      .tournament-summary-done { font-size: 10px; }
+      .tournament-summary-close { padding: 4px 8px; font-size: 13px; }
+      .final-podium-grid { gap: 6px; padding: 24px 0 0; }
+      .final-podium-avatar { width: clamp(54px, 17vw, 88px); padding: 3px; margin-bottom: -22px; }
+      .final-podium-avatar img, .final-podium-avatar-fallback { border-width: 2px; }
+      .final-podium-crown { height: 30px; line-height: 30px; font-size: 17px; }
+      .final-podium-ribbon { padding: 4px 5px; font-size: clamp(9px, 2.7vw, 12px); }
+      .final-podium-name { font-size: clamp(16px, 4.8vw, 23px); }
+      .final-podium-record { font-size: clamp(9px, 2.6vw, 12px); }
+      .final-podium-base { margin-top: 10px; font-size: clamp(52px, 15vw, 76px); }
+      .final-podium-place.rank-1 .final-podium-base { height: 150px; }
+      .final-podium-place.rank-2 .final-podium-base { height: 120px; }
+      .final-podium-place.rank-3 .final-podium-base { height: 100px; }
     }
 
     .main {
@@ -596,6 +739,7 @@
         </div>
         <button id="modeTag" class="tag">賽程</button>
         <a class="participants-link" href="./participants.html">參賽者管理</a>
+        <button id="showFinalSummaryBtn" class="participants-link summary-reopen" type="button" hidden>查看前三名</button>
       </div>
       <div class="name-box right">
         <div id="rightAvatar" class="player-avatar" aria-label="右側玩家頭像">
@@ -670,6 +814,22 @@
     </div>
   </div>
 
+  <dialog id="tournamentSummaryDialog" class="tournament-summary-dialog" aria-labelledby="tournamentSummaryTitle">
+    <section class="tournament-summary-panel">
+      <header class="tournament-summary-header">
+        <div>
+          <h1 id="tournamentSummaryTitle" class="tournament-summary-title">本次聯賽前三名</h1>
+          <div class="tournament-summary-kicker">TOP 3 · FINAL PODIUM</div>
+        </div>
+        <div class="tournament-summary-actions">
+          <div id="tournamentSummaryDone" class="tournament-summary-done"></div>
+          <button id="closeTournamentSummaryBtn" class="tournament-summary-close" type="button">關閉</button>
+        </div>
+      </header>
+      <div id="finalPodiumPlaces" class="final-podium-grid"></div>
+    </section>
+  </dialog>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./supabase-config.js"></script>
   <script>
@@ -723,6 +883,7 @@
         participantAvatarUserId = null;
         participantAvatarUrls = new Map();
         renderPlayerAvatars();
+        renderFinalPodiumCards();
         return;
       }
       if (participantAvatarUserId === userId && participantAvatarUrls.size) return;
@@ -730,6 +891,7 @@
       participantAvatarUserId = userId;
       participantAvatarUrls = new Map();
       renderPlayerAvatars();
+      renderFinalPodiumCards();
       try {
         const { data: participants, error } = await participantAvatarClient
           .from("participants")
@@ -757,10 +919,12 @@
           if (url && key) participantAvatarUrls.set(key, url);
         });
         renderPlayerAvatars();
+        renderFinalPodiumCards();
       } catch (error) {
         if (generation === participantAvatarLoadGeneration) {
           participantAvatarUrls = new Map();
           renderPlayerAvatars();
+          renderFinalPodiumCards();
           console.warn("參賽者頭像載入失敗：", error);
         }
       }
@@ -802,6 +966,7 @@
 
     let tournament = null;
     let pendingAdvance = false;
+    let dismissedTournamentSummaryId = null;
 
     function save() {
       localStorage.setItem(scoreboardKey, JSON.stringify(state));
@@ -844,7 +1009,7 @@
       const players = tournament.players || [];
       const map = {};
       players.forEach((player) => {
-        map[player] = { player, points: 0, totalScore: 0, againstScore: 0 };
+        map[player] = { player, points: 0, totalScore: 0, againstScore: 0, wins: 0, losses: 0, draws: 0 };
       });
 
       const results = tournament.results || {};
@@ -862,11 +1027,19 @@
         a.againstScore += bs;
         b.againstScore += as;
 
-        if (as > bs) a.points += 3;
-        else if (bs > as) b.points += 3;
-        else {
+        if (as > bs) {
+          a.points += 3;
+          a.wins += 1;
+          b.losses += 1;
+        } else if (bs > as) {
+          b.points += 3;
+          b.wins += 1;
+          a.losses += 1;
+        } else {
           a.points += 1;
           b.points += 1;
+          a.draws += 1;
+          b.draws += 1;
         }
       });
 
@@ -878,6 +1051,111 @@
         x.player.localeCompare(y.player, "zh-Hant")
       );
       return standings;
+    }
+
+    function getFinalTournamentStandings() {
+      if (!tournament) return [];
+      const rows = getLeagueStandings().map((row, index) => ({
+        ...row,
+        diff: row.totalScore - row.againstScore,
+        placement: Number(tournament.placements && tournament.placements[row.player]) || null,
+        baseRank: index + 1,
+      }));
+      rows.sort((x, y) =>
+        (x.placement || x.baseRank) - (y.placement || y.baseRank) ||
+        x.baseRank - y.baseRank
+      );
+      return rows;
+    }
+
+    function getFinishedTournamentSummary() {
+      if (!tournament || !Array.isArray(tournament.rounds)) return null;
+      const matches = getFlatMatches(tournament.rounds);
+      const currentIndex = Number(tournament.currentMatchIndex) || 0;
+      const results = tournament.results || {};
+      if (!matches.length || currentIndex < matches.length || !matches.every((match) => !!results[match.id])) return null;
+      return {
+        id: String(tournament.tournamentId || tournament.createdAt || "completed-tournament"),
+        totalMatches: matches.length,
+        rows: getFinalTournamentStandings().slice(0, 3),
+      };
+    }
+
+    function renderFinalPodiumCards(rows = []) {
+      const placesHost = document.getElementById("finalPodiumPlaces");
+      if (!placesHost) return;
+      placesHost.replaceChildren();
+      placesHost.classList.toggle("two-places", rows.length === 2);
+
+      const podiumOrder = rows.length >= 3
+        ? [{ row: rows[1], rank: 2 }, { row: rows[0], rank: 1 }, { row: rows[2], rank: 3 }]
+        : rows.length === 2
+          ? [{ row: rows[1], rank: 2 }, { row: rows[0], rank: 1 }]
+          : rows.map((row) => ({ row, rank: 1 }));
+
+      podiumOrder.forEach(({ row, rank }) => {
+        const place = document.createElement("article");
+        place.className = `final-podium-place rank-${rank}`;
+
+        const avatar = document.createElement("div");
+        avatar.className = "final-podium-avatar";
+        const key = normalizeParticipantName(row.player);
+        const avatarUrl = participantAvatarUrls.get(key);
+        if (avatarUrl) {
+          const image = document.createElement("img");
+          image.src = avatarUrl;
+          image.alt = `${row.player} 頭像`;
+          image.loading = "lazy";
+          image.addEventListener("error", () => {
+            participantAvatarUrls.delete(key);
+            renderFinalPodiumCards(rows);
+          }, { once: true });
+          avatar.appendChild(image);
+        } else {
+          const fallback = document.createElement("div");
+          fallback.className = "final-podium-avatar-fallback";
+          fallback.textContent = Array.from(String(row.player || "?").trim())[0] || "?";
+          avatar.appendChild(fallback);
+        }
+
+        const crown = document.createElement("div");
+        crown.className = "final-podium-crown";
+        crown.textContent = rank === 1 ? "✦　✦　✦" : "✦";
+        const ribbon = document.createElement("div");
+        ribbon.className = "final-podium-ribbon";
+        ribbon.textContent = rank === 1 ? "🏆　冠軍" : rank === 2 ? "🥈　亞軍" : "🥉　季軍";
+        const name = document.createElement("div");
+        name.className = "final-podium-name";
+        name.textContent = row.player;
+        const record = document.createElement("div");
+        record.className = "final-podium-record";
+        record.textContent = `${row.wins} 勝・${row.losses} 敗・${row.points} 積分`;
+        const base = document.createElement("div");
+        base.className = "final-podium-base";
+        base.textContent = String(rank);
+
+        place.append(avatar, crown, ribbon, name, record, base);
+        placesHost.appendChild(place);
+      });
+    }
+
+    function renderFinalTournamentSummary() {
+      const dialog = document.getElementById("tournamentSummaryDialog");
+      const reopenButton = document.getElementById("showFinalSummaryBtn");
+      if (!dialog || !reopenButton) return;
+
+      const summary = getFinishedTournamentSummary();
+      if (!summary || !summary.rows.length) {
+        if (dialog.open) dialog.close();
+        reopenButton.hidden = true;
+        dismissedTournamentSummaryId = null;
+        return;
+      }
+
+      reopenButton.hidden = false;
+      document.getElementById("tournamentSummaryDone").textContent = `SCHEDULE DONE　${summary.totalMatches}/${summary.totalMatches}`;
+      renderFinalPodiumCards(summary.rows);
+      if (!dialog.open && dismissedTournamentSummaryId !== summary.id) dialog.showModal();
     }
 
     function createTieBreakMatches() {
@@ -1068,6 +1346,7 @@
       renderMissLights("left", state.leftMissCount);
       renderMissLights("right", state.rightMissCount);
       renderResult();
+      renderFinalTournamentSummary();
     }
 
     function getWinnerSide() {
@@ -1196,6 +1475,17 @@
 
     document.getElementById("modeTag").addEventListener("click", () => {
       window.open("./round_robin_schedule.html", "_blank");
+    });
+
+    const tournamentSummaryDialog = document.getElementById("tournamentSummaryDialog");
+    document.getElementById("closeTournamentSummaryBtn").addEventListener("click", () => tournamentSummaryDialog.close());
+    tournamentSummaryDialog.addEventListener("close", () => {
+      const summary = getFinishedTournamentSummary();
+      if (summary) dismissedTournamentSummaryId = summary.id;
+    });
+    document.getElementById("showFinalSummaryBtn").addEventListener("click", () => {
+      dismissedTournamentSummaryId = null;
+      renderFinalTournamentSummary();
     });
 
     document.getElementById("swapSidesBtn").addEventListener("click", () => {
